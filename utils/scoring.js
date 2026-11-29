@@ -74,14 +74,8 @@ export function calcularCompatibilidad(crop, soil, climate) {
       if (phVal >= reqSuelo.phMin && phVal <= reqSuelo.phMax) {
         motivos.push(`✓ pH del suelo idóneo (${phVal.toFixed(1)}) dentro del rango (${reqSuelo.phMin}-${reqSuelo.phMax}).`);
       } else {
-        const diff = phVal < reqSuelo.phMin ? reqSuelo.phMin - phVal : phVal - reqSuelo.phMax;
-        if (diff > 1.2) {
-          deficienciasSeveras++;
-          riesgos.push(`⚠ pH desfasado severamente (${phVal.toFixed(1)} vs rango idóneo ${reqSuelo.phMin}-${reqSuelo.phMax}).`);
-        } else {
-          deficienciasModeradas++;
-          riesgos.push(`⚠ pH moderadamente fuera de rango (${phVal.toFixed(1)} vs rango idóneo ${reqSuelo.phMin}-${reqSuelo.phMax}).`);
-        }
+        deficienciasModeradas++;
+        riesgos.push(`⚠ pH fuera del rango declarado en la ficha (${phVal.toFixed(1)} vs ${reqSuelo.phMin}-${reqSuelo.phMax}); la magnitud del desvío no se convierte en severidad sin un umbral específico validado.`);
       }
     }
 
@@ -147,14 +141,8 @@ export function calcularCompatibilidad(crop, soil, climate) {
       if (tempMedia >= reqClima.temperaturaMin && tempMedia <= reqClima.temperaturaMax) {
         motivos.push(`✓ Temperatura media regional idónea (${tempMedia}°C).`);
       } else {
-        const diffTemp = tempMedia < reqClima.temperaturaMin ? reqClima.temperaturaMin - tempMedia : tempMedia - reqClima.temperaturaMax;
-        if (diffTemp > 5) {
-          deficienciasSeveras++;
-          riesgos.push(`⚠ Temperatura media severamente desalineada: ${tempMedia}°C (Rango óptimo: ${reqClima.temperaturaMin}-${reqClima.temperaturaMax}°C).`);
-        } else {
-          deficienciasModeradas++;
-          riesgos.push(`⚠ Temperatura media moderadamente desalineada: ${tempMedia}°C (Rango óptimo: ${reqClima.temperaturaMin}-${reqClima.temperaturaMax}°C).`);
-        }
+        deficienciasModeradas++;
+        riesgos.push(`⚠ Temperatura media fuera del rango declarado: ${tempMedia}°C (rango de ficha: ${reqClima.temperaturaMin}-${reqClima.temperaturaMax}°C); la magnitud no se clasifica como severa sin un umbral validado.`);
       }
     }
   }
@@ -167,14 +155,8 @@ export function calcularCompatibilidad(crop, soil, climate) {
       if (precipAnual >= reqClima.precipitacionMin) {
         motivos.push(`✓ Régimen pluviométrico adecuado (${precipAnual} mm/año >= mínimo ${reqClima.precipitacionMin} mm).`);
       } else {
-        const diffPrecip = reqClima.precipitacionMin - precipAnual;
-        if (diffPrecip > 300) {
-          deficienciasSeveras++;
-          riesgos.push(`⚠ Déficit hídrico severo: ${precipAnual} mm/año vs mínimo requerido de ${reqClima.precipitacionMin} mm/año.`);
-        } else {
-          deficienciasModeradas++;
-          riesgos.push(`⚠ Déficit hídrico moderado: ${precipAnual} mm/año (Requiere riego complementario para potencial óptimo).`);
-        }
+        deficienciasModeradas++;
+        riesgos.push(`⚠ Precipitación anual inferior al mínimo declarado: ${precipAnual} mm/año vs ${reqClima.precipitacionMin} mm/año; no se asigna severidad cuantitativa sin un umbral validado para cultivo y región.`);
       }
     }
   }
