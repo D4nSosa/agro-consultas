@@ -174,18 +174,34 @@ function normalizeBackendProduct(product) {
  * Consulta la API Backend para el procesamiento de imágenes Radar SAR Sentinel-1.
  */
 export async function getSentinel1SarAnalysis(geometry, startDate = null, endDate = null) {
+  const controller = new AbortController();
+  const timeoutMs = 55000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch('/api/forest/sar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ geometry, startDate, endDate })
+      body: JSON.stringify({ geometry, startDate, endDate }),
+      signal: controller.signal
     });
     if (!response.ok) {
       return { status: 'UNAVAILABLE', message: `HTTP ${response.status} - No se pudo conectar con la API Radar SAR.` };
     }
-    return await response.json();
+    const result = await response.json();
+    if (!result || typeof result !== 'object' || !result.status) {
+      return { status: 'UNAVAILABLE', message: 'La API SAR devolvió una respuesta incompleta o inválida.' };
+    }
+    return result;
   } catch (error) {
+    if (error?.name === 'AbortError') {
+      return {
+        status: 'TIMEOUT',
+        message: 'La consulta SAR superó 55 segundos. Se canceló la espera del navegador; volvé a intentar con un período más corto o una geometría menor.'
+      };
+    }
     return { status: 'UNAVAILABLE', message: `Error de red al consultar Radar SAR: ${error.message}` };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
