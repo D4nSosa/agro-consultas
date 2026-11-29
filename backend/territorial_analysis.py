@@ -206,10 +206,12 @@ def gaez_analyze(req: LotDatasetRequest):
                 band = data[0]
                 if band.size > 2_000_000:
                     raise ValueError("El lote abarca demasiados píxeles para generar una vista previa en una sola consulta. Reducí el área o dividí el lote.")
+                aoi_pixel_count = int(np.count_nonzero(~np.ma.getmaskarray(band)))
                 values = band.compressed()
                 if dataset.nodata is not None:
                     values = values[values != dataset.nodata]
                 values = values[np.isfinite(values)]
+                valid_pixel_count = int(values.size)
                 if not values.size:
                     # GAEZ may publish a file globally while its cells are NoData
                     # for a particular crop/scenario/AOI. Do not turn NoData into 0
@@ -253,6 +255,11 @@ def gaez_analyze(req: LotDatasetRequest):
                     "standard_deviation": float(np.std(values)),
                     "p25": float(np.percentile(values, 25)),
                     "p75": float(np.percentile(values, 75)),
+                    "aoi_pixel_count": aoi_pixel_count,
+                    "valid_pixel_count": valid_pixel_count,
+                    "nodata_or_invalid_pixel_count": max(0, aoi_pixel_count - valid_pixel_count),
+                    "valid_pixel_percent": round(valid_pixel_count * 100.0 / max(1, aoi_pixel_count), 2),
+                    "spatial_support": "VERY_LOW" if valid_pixel_count < 5 else ("LOW" if valid_pixel_count < 30 else "MULTI_PIXEL"),
                 }
                 resolution = [abs(float(value)) for value in dataset.res]
                 crs = dataset.crs.to_string()
@@ -308,7 +315,7 @@ def gaez_analyze(req: LotDatasetRequest):
         "raster": {"crs": crs, "resolution_native_units": resolution, "nodata": nodata},
         "method": "Estadística zonal de las celdas válidas del ráster que tocan el polígono (all_touched=True), sin interpolación.",
         "spatial_resolution": "GAEZ v5 Theme 4 RES05: grilla de 5 minutos de arco, aproximadamente 9 km en latitudes medias.",
-        "interpretation_limit": "Se devuelven valores originales del ráster. La unidad, escala y significado dependen del producto seleccionado y deben leerse en sus metadatos. En lotes pequeños, una o pocas celdas regionales pueden representar toda la consulta: no es una medición intralote ni una predicción del rendimiento real.",
+        "interpretation_limit": "Se devuelven valores originales del ráster. La unidad, escala y significado dependen de los metadatos del producto. El porcentaje de píxeles válidos mide cobertura de datos dentro de la ventana zonal, no precisión agronómica. En lotes pequeños, una o pocas celdas regionales pueden representar toda la consulta: no es una medición intralote ni una predicción del rendimiento real.",
         "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
 
