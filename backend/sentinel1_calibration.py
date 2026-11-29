@@ -115,8 +115,13 @@ def _fetch_annotation(href, region="eu-central-1"):
         request = urllib.request.Request(href, headers={"User-Agent": "Agro-Consultas/1.0"})
     else:
         raise ValueError("El catálogo no publicó una URL HTTP/S3 válida para la anotación de calibración.")
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return response.read(4_000_000)
+    with urllib.request.urlopen(request, timeout=12) as response:
+        payload = response.read(4_000_001)
+    if len(payload) > 4_000_000:
+        raise ValueError("La anotación Sentinel-1 supera el límite de 4 MB.")
+    if not payload.strip():
+        raise ValueError("La anotación Sentinel-1 está vacía.")
+    return payload
 
 
 def _raster_path(href):
@@ -180,7 +185,15 @@ def _process_polarisation(measurement_href, calibration_href, noise_href, geomet
         except Exception as error:
             noise_warning = f"No se pudo aplicar la corrección de ruido térmico: {str(error)[:160]}"
 
-    env_options = {"AWS_NO_SIGN_REQUEST": "YES", "AWS_REQUEST_PAYER": "requester", "AWS_REGION": region}
+    env_options = {
+        "AWS_NO_SIGN_REQUEST": "YES",
+        "AWS_REQUEST_PAYER": "requester",
+        "AWS_REGION": region,
+        "GDAL_HTTP_TIMEOUT": "12",
+        "GDAL_HTTP_MAX_RETRY": "0",
+        "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+        "CPL_VSIL_CURL_CACHE_SIZE": "16777216",
+    }
     with rasterio.Env(**env_options):
         with rasterio.open(_raster_path(measurement_href)) as source:
             gcps, _gcp_crs = source.gcps
@@ -195,8 +208,17 @@ def _process_polarisation(measurement_href, calibration_href, noise_href, geomet
                     center_x, center_y = vrt.xy(row, col, offset="center")
                     xs, ys = np.asarray([center_x]), np.asarray([center_y])
                 else:
-                    masked, out_transform = rasterio_mask(vrt, [geometry], crop=True, filled=True, nodata=0)
-                    dn = masked[0].astype(np.float64)
+                    from rasterio.features import geometry_window
+                    window = geometry_window(vrt, [geometry], north_up=True, rotated=False)
+                    requested_pixels = int(window.width * window.height)
+                    if requested_pixels <= 0:
+                        raise ValueError("El polígono no intersecta píxeles de la escena Sentinel-1.")
+                    if requested_pixels > 1_500_000:
+                        raise ValueError(f"El AOI requiere {requested_pixels:,} píxeles; el límite SAR por polarización es 1.500.000.")
+                    masked, out_transform = rasterio_mask(vrt, [geometry], crop=True, filled=False)
+                    dn_masked = masked[0]
+                    dn = np.asarray(np.ma.getdata(dn_masked), dtype=np.float64)
+                    dn[np.ma.getmaskarray(dn_masked)] = 0.0
                     rows, cols = np.indices(dn.shape)
                     xs, ys = xy(out_transform, rows, cols, offset="center")
                     xs, ys = np.asarray(xs, dtype=np.float64).ravel(), np.asarray(ys, dtype=np.float64).ravel()
