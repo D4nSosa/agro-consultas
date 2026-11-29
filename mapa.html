@@ -129,7 +129,7 @@ function parseKmlPolygons(xmlText){
  const readRing=ring=>{
   const node=ring.getElementsByTagNameNS('*','coordinates')[0];
   if(!node)throw new Error('Un anillo KML no contiene coordenadas.');
-  return (node.textContent||'').trim().split(/\\s+/).filter(Boolean).map(token=>{
+  return (node.textContent||'').trim().split(/\s+/).filter(Boolean).map(token=>{
    const values=token.split(',').map(Number);
    if(values.length<2||!Number.isFinite(values[0])||!Number.isFinite(values[1]))throw new Error('El KML contiene coordenadas inválidas.');
    return [values[0],values[1]];
@@ -153,7 +153,7 @@ function parseKmlPolygons(xmlText){
  const name=xml.getElementsByTagNameNS('*','Document')[0]?.getElementsByTagNameNS('*','name')[0]?.textContent||'Lote importado desde KML';
  return {type:'Feature',properties:{name},geometry};
 }
-$('geojson-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>15*1024*1024)throw new Error('El archivo supera el límite de 15 MB.');const content=await file.text();const isKml=/\.kml$/i.test(file.name)||/^\\s*<\\?xml|^\\s*<kml[\\s>]/i.test(content);const parsed=isKml?parseKmlPolygons(content):JSON.parse(content);const feature=normalizeLotFeature(parsed,{source:isKml?'kml-import':'geojson-import',name:$('lot-name').value||file.name});drawing=false;clearDraft();$('draw').textContent='Dibujar polígono';showFeature(feature);status((feature.properties.name||file.name)+' · Importado desde '+(isKml?'KML':'GeoJSON')+'. Guardá el lote para compartirlo con los módulos.');}catch(err){alert('No se pudo importar el lote: '+err.message);}finally{e.target.value='';}};
+$('geojson-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>15*1024*1024)throw new Error('El archivo supera el límite de 15 MB.');const content=await file.text();const isKml=/\.kml$/i.test(file.name)||/^\s*<\\?xml|^\s*<kml[\s>]/i.test(content);const parsed=isKml?parseKmlPolygons(content):JSON.parse(content);const feature=normalizeLotFeature(parsed,{source:isKml?'kml-import':'geojson-import',name:$('lot-name').value||file.name});drawing=false;clearDraft();$('draw').textContent='Dibujar polígono';showFeature(feature);status((feature.properties.name||file.name)+' · Importado desde '+(isKml?'KML':'GeoJSON')+'. Guardá el lote para compartirlo con los módulos.');}catch(err){alert('No se pudo importar el lote: '+err.message);}finally{e.target.value='';}};
 $('save').onclick=()=>{if(!current)return;try{const saved=setLotContext(current,{source:current.properties?.source||'central-map',name:$('lot-name').value||'Lote seleccionado'});showFeature(saved);status('Lote guardado y disponible para Aptitud, Forestal y Tracking.');}catch(e){alert(e.message);}};
 $('aptitude').onclick=()=>{if(!current)return;$('save').click();location.href='resultados.html';};
 $('forest').onclick=()=>{if(!current)return;$('save').click();location.href='forestal.html';};
