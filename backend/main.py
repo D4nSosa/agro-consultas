@@ -1710,6 +1710,8 @@ def calculate_change_detection(req: ChangeDetectionRequest):
 def get_sar_analysis(req: SARAnalysisRequest):
     """Consulta escenas Sentinel-1 reales y prueba las escenas disponibles hasta obtener píxeles válidos."""
     try:
+        sar_started = time.monotonic()
+        sar_budget_seconds = 48.0
         start_def, date_a_def, date_b_def = get_default_dates()
         s_date = req.startDate or date_a_def
         e_date = req.endDate or date_b_def
@@ -1751,7 +1753,7 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 item_url,
                 headers={'Accept': 'application/geo+json, application/json'}
             )
-            with urllib.request.urlopen(aws_req, timeout=15) as resp:
+            with urllib.request.urlopen(aws_req, timeout=12) as resp:
                 if resp.status != 200:
                     return {
                         "indicator": "Radar SAR Sentinel-1",
@@ -1797,8 +1799,6 @@ def get_sar_analysis(req: SARAnalysisRequest):
 
         # Probar escenas sucesivas: la primera puede carecer de polarizaciones o no cubrir píxeles válidos del lote.
         scene_errors = []
-        sar_started = time.monotonic()
-        sar_budget_seconds = 48.0
         max_scene_attempts = 3
         for scene_index, feat in enumerate(features[:max_scene_attempts], start=1):
             if time.monotonic() - sar_started >= sar_budget_seconds:
