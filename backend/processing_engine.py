@@ -134,7 +134,7 @@ def _cache_put(key: str, payload: dict):
         _CACHE[key] = {"payload": payload, "created": now, "expires": now + CACHE_TTL_SECONDS}
 
 
-def _read_stac_page(provider: dict, body: dict) -> dict:
+def _read_stac_page(provider: dict, body: dict, timeout: float = 25) -> dict:
     request = urllib.request.Request(
         provider["endpoint"],
         data=json.dumps(body).encode("utf-8"),
@@ -145,7 +145,7 @@ def _read_stac_page(provider: dict, body: dict) -> dict:
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=25) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         raw = response.read(8_000_001)
     if len(raw) > 8_000_000:
         raise ValueError("El catálogo devolvió más de 8 MB en una página.")
@@ -157,7 +157,7 @@ def _read_stac_page(provider: dict, body: dict) -> dict:
     return payload
 
 
-def _read_stac_next_page(provider: dict, link: dict) -> dict:
+def _read_stac_next_page(provider: dict, link: dict, timeout: float = 25) -> dict:
     href = link.get("href")
     if not isinstance(href, str):
         raise ValueError("El enlace de paginación STAC no contiene href.")
@@ -178,7 +178,7 @@ def _read_stac_next_page(provider: dict, link: dict) -> dict:
     if data is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(target, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(request, timeout=25) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         raw = response.read(8_000_001)
     if len(raw) > 8_000_000:
         raise ValueError("El catálogo devolvió más de 8 MB en una página.")
@@ -199,7 +199,8 @@ def _read_stac_pages(
     """Read bounded STAC pages without exceeding the caller's total item budget."""
     if max_pages < 1 or max_items < 1:
         raise ValueError("Los límites de paginación deben ser positivos.")
-    payload = _read_stac_page(provider, body)
+    deadline = time.monotonic() + 45.0
+    payload = _read_stac_page(provider, body, timeout=min(25.0, max(1.0, deadline - time.monotonic())))
     first_page_features = [item for item in payload["features"] if isinstance(item, dict)]
     features = first_page_features[:max_items]
     truncated = len(first_page_features) > max_items
@@ -209,7 +210,10 @@ def _read_stac_pages(
         None,
     )
     while next_link and pages < max_pages and len(features) < max_items:
-        payload = _read_stac_next_page(provider, next_link)
+        remaining_seconds = deadline - time.monotonic()
+        if remaining_seconds <= 0:
+            raise TimeoutError("La búsqueda STAC superó el presupuesto total de 45 segundos.")
+        payload = _read_stac_next_page(provider, next_link, timeout=min(25.0, max(1.0, remaining_seconds)))
         page_features = [item for item in payload["features"] if isinstance(item, dict)]
         remaining_budget = max_items - len(features)
         truncated = truncated or len(page_features) > remaining_budget
@@ -324,6 +328,7 @@ def process_discovered_scene(request: ProcessSceneRequest):
         "coordinates": geometry["coordinates"],
     }
 
+    started = time.monotonic()
     try:
         # Lazy import avoids a circular import: main.py registers this router.
         from backend import main as forest_api
@@ -358,6 +363,11 @@ def process_discovered_scene(request: ProcessSceneRequest):
             "requestedDate": request.date.isoformat(),
             "processor": processor,
             "assetAccessVerified": processed,
+            "executionDiagnostics": {
+                "elapsedMs": int((time.monotonic() - started) * 1000),
+                "executionMode": "bounded-synchronous",
+                "persistentJob": False
+            },
             "result": result,
             "limitations": [
                 "El procesamiento se delega al procesador especializado existente; el motor no duplica sus fórmulas ni máscaras.",
