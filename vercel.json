@@ -93,6 +93,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "main": false,
       "fix/geospatial-engine-hardening-2026-11": false,
       "fix/firms-auth-diagnostics-crop-soil-values": false,
       "fix/persistencia-forestal-gps": false,
