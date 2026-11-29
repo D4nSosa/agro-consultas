@@ -256,6 +256,61 @@ export function getBoundingBox(geometry) {
 }
 
 /**
+ * Convierte polígonos KML a una Feature GeoJSON WGS84.
+ * Admite Polygon y MultiGeometry con varios Polygon, incluidos anillos interiores.
+ * No transforma puntos ni líneas en lotes.
+ */
+export function parseKMLToGeoJSON(kmlText) {
+  if (typeof kmlText !== 'string' || !kmlText.trim()) throw new TypeError('El archivo KML está vacío.');
+  if (typeof DOMParser === 'undefined') throw new Error('Este navegador no permite interpretar archivos KML.');
+  const xml = new DOMParser().parseFromString(kmlText, 'application/xml');
+  if (xml.getElementsByTagName('parsererror').length) throw new Error('El KML contiene XML mal formado.');
+  const localName = node => String(node?.localName || node?.nodeName || '').split(':').pop();
+  const descendants = (node, name) => Array.from(node.getElementsByTagName('*')).filter(item => localName(item) === name);
+  const readCoordinates = ringNode => {
+    const coordinatesNode = descendants(ringNode, 'coordinates')[0];
+    if (!coordinatesNode) throw new Error('Un anillo KML no contiene coordenadas.');
+    const positions = coordinatesNode.textContent.trim().split(/\s+/).filter(Boolean).map(token => {
+      const values = token.split(',').map(Number);
+      if (values.length < 2 || !Number.isFinite(values[0]) || !Number.isFinite(values[1])) throw new Error('El KML contiene una coordenada no válida.');
+      return values.length > 2 && Number.isFinite(values[2]) ? [values[0], values[1], values[2]] : [values[0], values[1]];
+    });
+    if (positions.length < 4) throw new Error('Un polígono KML necesita al menos cuatro posiciones por anillo.');
+    const first = positions[0], last = positions[positions.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) positions.push([...first]);
+    return positions;
+  };
+  const polygons = [];
+  const placemarks = descendants(xml, 'Placemark');
+  const containers = placemarks.length ? placemarks : [xml];
+  let name = '';
+  for (const placemark of containers) {
+    if (!name) name = descendants(placemark, 'name')[0]?.textContent?.trim() || '';
+    for (const polygonNode of descendants(placemark, 'Polygon')) {
+      const outerBoundary = descendants(polygonNode, 'outerBoundaryIs')[0];
+      if (!outerBoundary) throw new Error('Se encontró un polígono KML sin límite exterior.');
+      const outerRing = descendants(outerBoundary, 'LinearRing')[0];
+      if (!outerRing) throw new Error('El límite exterior KML no contiene un LinearRing.');
+      const rings = [readCoordinates(outerRing)];
+      for (const innerBoundary of descendants(polygonNode, 'innerBoundaryIs')) {
+        const innerRing = descendants(innerBoundary, 'LinearRing')[0];
+        if (!innerRing) throw new Error('Un límite interior KML no contiene un LinearRing.');
+        rings.push(readCoordinates(innerRing));
+      }
+      polygons.push(rings);
+    }
+  }
+  if (!polygons.length) throw new Error('El KML no contiene polígonos. Exportá el lote como Polygon o MultiPolygon desde Google Earth Engine.');
+  const positions = polygons.flat(2);
+  if (positions.length > 5000) throw new Error('El KML supera el límite de 5.000 posiciones.');
+  for (const point of positions) {
+    if (point[0] < -180 || point[0] > 180 || point[1] < -90 || point[1] > 90) throw new Error('El KML contiene coordenadas fuera del rango WGS84.');
+  }
+  const geometry = polygons.length === 1 ? { type: 'Polygon', coordinates: polygons[0] } : { type: 'MultiPolygon', coordinates: polygons };
+  return { type: 'Feature', properties: { name: name || 'Lote importado desde KML' }, geometry };
+}
+
+/**
  * Exporta la geometría a formato KML para QField / SW Maps / Google Earth
  */
 function xmlEscape(value) {
