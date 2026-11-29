@@ -29,3 +29,10 @@ El motor continúa siendo síncrono y sin cola persistente. Se acotan las búsqu
 ## Validación
 
 La prueba unitaria cubre la regresión uint16/NaN. Antes de considerar validada la ejecución remota deben ejecutarse las pruebas del backend y probarse una escena Sentinel-1 y una Sentinel-2 reales con un AOI pequeño. No se debe etiquetar una ejecución como REAL si el procesador no devolvió píxeles válidos.
+
+## Motor agronómico
+
+- Las desviaciones de pH, temperatura y precipitación ya no se etiquetan como severas mediante cortes fijos no calibrados (1,2 unidades de pH, 5 °C o 300 mm).
+- Una variable fuera del rango de la ficha se reporta como limitante; su severidad cuantitativa queda sin clasificar hasta contar con umbrales específicos y validados para cultivo y región.
+- La salida conserva `calidadEvidencia` del motor de compatibilidad.
+- Los valores estáticos `rendimientoEstimado` del catálogo se acompañan de `rendimientoReferencia`, identificados como referencias de catálogo no aplicables al lote. No son predicciones, ni escenarios conservador/base/favorable, ni sustituyen registros de cosecha.
