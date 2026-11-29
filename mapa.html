@@ -52,9 +52,9 @@
     <label class="layer-row"><input id="layer-lot" type="checkbox" checked> <span class="layer-swatch"></span> Lote seleccionado / geometría activa</label>
     <p class="muted" style="margin:4px 0 0">Las capas de aptitud, suelo, cobertura y OTBN se habilitarán aquí cuando cada análisis entregue una geometría verificable. No se muestran capas simuladas.</p>
    </section>
-   <label class="btn outline" for="geojson-file" style="display:block;text-align:center;cursor:pointer">Importar GeoJSON</label>
-   <input id="geojson-file" type="file" accept=".json,.geojson,application/geo+json,application/json" hidden>
-   <p class="muted">Se acepta Feature, Polygon, MultiPolygon o una FeatureCollection con una sola geometría de lote. Las coordenadas deben estar en WGS84.</p>
+   <label class="btn outline" for="geojson-file" style="display:block;text-align:center;cursor:pointer">Importar lote · GeoJSON / KML</label>
+   <input id="geojson-file" type="file" accept=".json,.geojson,.kml,application/geo+json,application/vnd.google-earth.kml+xml,application/json,text/xml" hidden>
+   <p class="muted">Importá desde Google Earth Engine o cualquier SIG. Se aceptan GeoJSON y KML con Polygon, MultiPolygon o varios polígonos del mismo lote. El lote importado se guarda en el mapa principal y queda compartido con Aptitud, Incendios y Forestal.</p>
    <div class="tools" style="display:grid">
     <button id="save" class="btn primary" disabled>Guardar lote</button>
     <button id="aptitude" class="btn outline" disabled>Analizar aptitud</button>
@@ -122,7 +122,38 @@ $('undo').onclick=()=>{points.pop();drawDraft();};
 $('close').onclick=()=>{if(points.length<3)return;const ring=[...points,points[0]];try{const feature=normalizeLotFeature({type:'Feature',properties:{name:$('lot-name').value||'Lote dibujado'},geometry:{type:'Polygon',coordinates:[ring]}});drawing=false;clearDraft();$('draw').textContent='Dibujar polígono';showFeature(feature);}catch(e){alert(e.message);}};
 $('clear').onclick=()=>{drawing=false;points=[];clearDraft();if(lotLayer)map.removeLayer(lotLayer);lotLayer=null;current=null;clearEditMarkers();editing=false;clearLotContext();$('draw').textContent='Dibujar polígono';$('save').disabled=true;$('aptitude').disabled=true;$('forest').disabled=true;status('No hay un lote seleccionado.');};
 $('locate').onclick=()=>{if(!navigator.geolocation)return alert('Geolocalización no disponible en este dispositivo.');navigator.geolocation.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],16),e=>alert('No se pudo obtener la ubicación: '+e.message),{enableHighAccuracy:true,timeout:12000});};
-$('geojson-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const parsed=JSON.parse(await file.text());const feature=normalizeLotFeature(parsed,{source:'geojson-import',name:$('lot-name').value||file.name});drawing=false;clearDraft();$('draw').textContent='Dibujar polígono';showFeature(feature);}catch(err){alert('GeoJSON no válido: '+err.message);}finally{e.target.value='';}};
+function parseKmlPolygons(xmlText){
+ const xml=new DOMParser().parseFromString(xmlText,'application/xml');
+ if(xml.querySelector('parsererror'))throw new Error('El KML contiene XML inválido.');
+ const placemarks=[...xml.getElementsByTagNameNS('*','Placemark')], polygons=[];
+ const readRing=ring=>{
+  const node=ring.getElementsByTagNameNS('*','coordinates')[0];
+  if(!node)throw new Error('Un anillo KML no contiene coordenadas.');
+  return (node.textContent||'').trim().split(/\\s+/).filter(Boolean).map(token=>{
+   const values=token.split(',').map(Number);
+   if(values.length<2||!Number.isFinite(values[0])||!Number.isFinite(values[1]))throw new Error('El KML contiene coordenadas inválidas.');
+   return [values[0],values[1]];
+  });
+ };
+ for(const placemark of placemarks){
+  for(const polygon of placemark.getElementsByTagNameNS('*','Polygon')){
+   const outer=polygon.getElementsByTagNameNS('*','outerBoundaryIs')[0];
+   const outerRing=outer?.getElementsByTagNameNS('*','LinearRing')[0];
+   if(!outerRing)throw new Error('Cada Polygon KML debe tener un anillo exterior.');
+   const rings=[readRing(outerRing)];
+   for(const inner of polygon.getElementsByTagNameNS('*','innerBoundaryIs')){
+    const ring=inner.getElementsByTagNameNS('*','LinearRing')[0];
+    if(ring)rings.push(readRing(ring));
+   }
+   polygons.push(rings);
+  }
+ }
+ if(!polygons.length)throw new Error('El KML no contiene polígonos. Exportá el lote como Polygon o MultiPolygon.');
+ const geometry=polygons.length===1?{type:'Polygon',coordinates:polygons[0]}:{type:'MultiPolygon',coordinates:polygons};
+ const name=xml.getElementsByTagNameNS('*','Document')[0]?.getElementsByTagNameNS('*','name')[0]?.textContent||'Lote importado desde KML';
+ return {type:'Feature',properties:{name},geometry};
+}
+$('geojson-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>15*1024*1024)throw new Error('El archivo supera el límite de 15 MB.');const content=await file.text();const isKml=/\.kml$/i.test(file.name)||/^\\s*<\\?xml|^\\s*<kml[\\s>]/i.test(content);const parsed=isKml?parseKmlPolygons(content):JSON.parse(content);const feature=normalizeLotFeature(parsed,{source:isKml?'kml-import':'geojson-import',name:$('lot-name').value||file.name});drawing=false;clearDraft();$('draw').textContent='Dibujar polígono';showFeature(feature);status((feature.properties.name||file.name)+' · Importado desde '+(isKml?'KML':'GeoJSON')+'. Guardá el lote para compartirlo con los módulos.');}catch(err){alert('No se pudo importar el lote: '+err.message);}finally{e.target.value='';}};
 $('save').onclick=()=>{if(!current)return;try{const saved=setLotContext(current,{source:current.properties?.source||'central-map',name:$('lot-name').value||'Lote seleccionado'});showFeature(saved);status('Lote guardado y disponible para Aptitud, Forestal y Tracking.');}catch(e){alert(e.message);}};
 $('aptitude').onclick=()=>{if(!current)return;$('save').click();location.href='resultados.html';};
 $('forest').onclick=()=>{if(!current)return;$('save').click();location.href='forestal.html';};
