@@ -14,6 +14,7 @@ import datetime
 import urllib.request
 import urllib.parse
 import concurrent.futures
+import time
 import json
 import io
 import numpy as np
@@ -1218,6 +1219,15 @@ def _spectral_index_array(key, arrays):
     )
 
 
+
+def _masked_array_to_float32(values):
+    """Convert masked integer/float raster data to float32 without filling integer arrays with NaN."""
+    data = np.asarray(np.ma.getdata(values), dtype=np.float32).copy()
+    mask = np.ma.getmaskarray(values)
+    if mask.any():
+        data[mask] = np.nan
+    return data
+
 def _process_spectral_scene(candidate, geom_shape, requested_indices):
     """Calcula índices sobre reflectancia calibrada y una máscara QA alineada."""
     import numpy as np
@@ -1281,7 +1291,7 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
         for band in required_bands:
             source = datasets[band]
             if band == reference_band:
-                raw = np.ma.filled(reference_data[0], np.nan).astype("float32")
+                raw = _masked_array_to_float32(reference_data[0])
             else:
                 raw = np.full((height, width), np.nan, dtype="float32")
                 reproject(
@@ -1700,6 +1710,8 @@ def calculate_change_detection(req: ChangeDetectionRequest):
 def get_sar_analysis(req: SARAnalysisRequest):
     """Consulta escenas Sentinel-1 reales y prueba las escenas disponibles hasta obtener píxeles válidos."""
     try:
+        sar_started = time.monotonic()
+        sar_budget_seconds = 48.0
         start_def, date_a_def, date_b_def = get_default_dates()
         s_date = req.startDate or date_a_def
         e_date = req.endDate or date_b_def
@@ -1730,7 +1742,7 @@ def get_sar_analysis(req: SARAnalysisRequest):
             "collections": ["sentinel-1-grd"],
             "intersects": geom_dict,
             "datetime": f"{s_date}T00:00:00Z/{e_date}T23:59:59Z",
-            "limit": 100
+            "limit": 12
         }
 
         if req.productId:
@@ -1741,7 +1753,7 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 item_url,
                 headers={'Accept': 'application/geo+json, application/json'}
             )
-            with urllib.request.urlopen(aws_req, timeout=15) as resp:
+            with urllib.request.urlopen(aws_req, timeout=12) as resp:
                 if resp.status != 200:
                     return {
                         "indicator": "Radar SAR Sentinel-1",
@@ -1787,7 +1799,11 @@ def get_sar_analysis(req: SARAnalysisRequest):
 
         # Probar escenas sucesivas: la primera puede carecer de polarizaciones o no cubrir píxeles válidos del lote.
         scene_errors = []
-        for feat in features:
+        max_scene_attempts = 3
+        for scene_index, feat in enumerate(features[:max_scene_attempts], start=1):
+            if time.monotonic() - sar_started >= sar_budget_seconds:
+                scene_errors.append("Se agotó el presupuesto SAR de 48 s antes de iniciar otra escena.")
+                break
             props = feat.get("properties", {})
             assets = feat.get("assets", {})
             prod_id = feat.get("id")
@@ -1811,6 +1827,7 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 )
                 continue
 
+            scene_started = time.monotonic()
             try:
                 stats = process_sentinel1_grd(
                     vv_url, vh_url, vv_calibration, vh_calibration,
@@ -1823,6 +1840,8 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 )
                 continue
 
+            processing_ms = int((time.monotonic() - scene_started) * 1000)
+            total_ms = int((time.monotonic() - sar_started) * 1000)
             polarizations = props.get("sar:polarizations") or ["VV", "VH"]
             instrument_mode = props.get("sar:instrument_mode")
             sensor = props.get("platform") or "Sentinel-1"
@@ -1865,6 +1884,8 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 "source": "Copernicus Sentinel-1 GRD / AWS Earth Search STAC",
                 "sourceUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-1-grd",
                 "stats": stats,
+                "processingDiagnostics": {"elapsedMs": total_ms, "sceneProcessingMs": processing_ms, "sceneAttempts": scene_index, "sceneAttemptLimit": max_scene_attempts, "executionMode": "bounded-synchronous"},
+                "pixelQuality": {"vvValidSamples": stats.get("vvSampleCount", 0), "vhValidSamples": stats.get("vhSampleCount", 0), "pairedSampleCount": stats.get("sampleCount", 0), "noiseRemovalApplied": stats.get("noiseRemovalApplied", False)},
                 "interpretation": {
                     "status": "NOT_INFERRED",
                     "message": "No se infieren humedad del suelo, biomasa, especie, sanidad ni estructura forestal a partir de DN sin calibración radiométrica validada."
@@ -1886,9 +1907,10 @@ def get_sar_analysis(req: SARAnalysisRequest):
             "date": e_date,
             "productId": None,
             "areaHectares": area_ha,
-            "status": "UNAVAILABLE",
+            "status": "TIME_BUDGET_EXCEEDED" if time.monotonic() - sar_started >= sar_budget_seconds else "UNAVAILABLE",
             "source": "AWS Earth Search STAC (Sentinel-1 GRD)",
-            "message": "Se encontraron escenas, pero ninguna produjo píxeles VV/VH válidos para este lote. " + detail
+            "processingDiagnostics": {"elapsedMs": int((time.monotonic() - sar_started) * 1000), "sceneAttempts": min(len(features), max_scene_attempts), "sceneAttemptLimit": max_scene_attempts, "executionMode": "bounded-synchronous"},
+            "message": "Se agotó el presupuesto de ejecución SAR." if time.monotonic() - sar_started >= sar_budget_seconds else "Se encontraron escenas, pero ninguna produjo píxeles VV/VH válidos para este lote. " + detail
         }
 
     except HTTPException:

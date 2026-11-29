@@ -256,6 +256,15 @@ export async function generateRecommendations(listadoNombres, soilReport, climat
         variedades: cropData.variedades || [],
         fuenteVariedades: cropData.fuenteVariedades || null,
         rendimientoEstimado: cropData.rendimientoEstimado || null,
+        rendimientoReferencia: cropData.rendimientoEstimado ? {
+          valor: cropData.rendimientoEstimado,
+          tipo: 'REFERENCIA_DE_CATALOGO',
+          escala: 'NO_ESPECIFICADA',
+          aplicableAlLote: false,
+          fuenteEspecifica: cropData.fuenteRendimiento || null,
+          limitacion: 'No es una predicción del lote ni un escenario de rendimiento. No se deriva de registros de cosecha, inventario productivo ni calibración local.'
+        } : null,
+        calidadEvidencia: compat.calidadEvidencia || 'EVIDENCIA NO CLASIFICADA',
         confianza: labelConfianza,
         nivelConfianza: classConfianza,
         sostenibilidad: sostenibilidad,
@@ -284,6 +293,9 @@ export async function generateRecommendations(listadoNombres, soilReport, climat
         datosFaltantes: [],
         confianza: "Información pendiente de verificación",
         nivelConfianza: "none",
+        calidadEvidencia: "EVIDENCIA INSUFICIENTE PARA CLASIFICAR",
+        rendimientoEstimado: null,
+        rendimientoReferencia: null,
         sostenibilidad: { rotacion: "Manejo estándar", manejo: "Alineado a buenas prácticas agronómicas." }
       };
     }
