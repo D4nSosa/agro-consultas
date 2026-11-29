@@ -134,6 +134,13 @@
           <textarea id="geojson-textarea" rows="6" placeholder="LOTE NO DEFINIDO — Definí o cargá un lote para realizar análisis específicos (dibujá en mapa o cargá GeoJSON)..." style="width: 100%; font-family: monospace; font-size: 0.75rem; padding: 8px; border-radius: 6px; border: 1px solid var(--borde-suave); background: var(--bg-principal); color: var(--texto-principal); resize: vertical;"></textarea>
         </div>
 
+        <div style="margin: 8px 0; padding: 10px; border: 1px dashed var(--borde-suave); border-radius: 8px;">
+          <label for="forest-lot-file" style="display:block;font-weight:600;font-size:.85rem;margin-bottom:6px;">Importar lote desde Google Earth Engine u otro SIG</label>
+          <input id="forest-lot-file" type="file" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml" style="display:block;width:100%;font-size:.82rem;" />
+          <small style="display:block;margin-top:6px;color:var(--texto-secundario);">Seleccioná un archivo .geojson o .kml. Se importan polígonos y multipolígonos WGS84; máximo 15 MB y 5.000 posiciones. También podés seguir pegando GeoJSON en el campo de abajo.</small>
+          <div id="forest-lot-import-status" role="status" aria-live="polite" style="font-size:.8rem;margin-top:6px;color:var(--texto-secundario);"></div>
+        </div>
+
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button id="btn-apply-geojson" class="btn primary" style="font-size: 0.8rem; padding: 8px 10px; flex: 1; min-width: 120px;">📥 Cargar GeoJSON</button>
           <button id="btn-download-geojson" class="btn outline" style="font-size: 0.8rem; padding: 8px 10px; flex: 1; min-width: 120px;">💾 GeoJSON</button>
@@ -335,7 +342,7 @@
     import { ChangeReport } from './forestal/components/ChangeReport.js';
     import { runFullForestAnalysis } from './forestal/services/forestAnalysisService.js';
     import { saveReportSection, getReportSnapshot, getGeometryFingerprint } from './services/reportAnalysisStore.js';
-    import { exportToKML, exportToGPX } from './forestal/utils/geo.js';
+    import { exportToKML, exportToGPX, parseKMLToGeoJSON, validateGeoJSON } from './forestal/utils/geo.js';
     import { initializeLotComparison } from './forestal/services/lotComparison.js';
     import { analyzeUploadedImages } from './services/imageAnalysisService.js';
     import { getForestCatalog } from './services/recommendationEngine.js';
@@ -1118,13 +1125,82 @@
         btnStartWalk.style.display = 'inline-block';
       });
 
+      const validateImportedLot = (input) => {
+        const validation = validateGeoJSON(input);
+        if (!validation.valid) throw new Error(validation.error);
+        const feature = validation.feature;
+        const geometry = feature?.geometry;
+        if (!geometry || !['Polygon', 'MultiPolygon'].includes(geometry.type)) {
+          throw new Error('El archivo debe contener un polígono o multipolígono. Los puntos y líneas no delimitan un lote.');
+        }
+        const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+        let positions = 0;
+        for (const polygon of polygons) {
+          if (!Array.isArray(polygon) || !polygon.length) throw new Error('Se encontró un polígono sin anillo exterior.');
+          for (const ring of polygon) {
+            if (!Array.isArray(ring) || ring.length < 4) throw new Error('Cada anillo debe contener al menos cuatro posiciones.');
+            const first = ring[0], last = ring[ring.length - 1];
+            if (!Array.isArray(first) || !Array.isArray(last) || first[0] !== last[0] || first[1] !== last[1]) {
+              throw new Error('Se encontró un anillo sin cerrar. Revisá la geometría exportada.');
+            }
+            for (const point of ring) {
+              positions += 1;
+              if (!Array.isArray(point) || point.length < 2 ||
+                  !Number.isFinite(Number(point[0])) || !Number.isFinite(Number(point[1])) ||
+                  Number(point[0]) < -180 || Number(point[0]) > 180 ||
+                  Number(point[1]) < -90 || Number(point[1]) > 90) {
+                throw new Error('El archivo contiene coordenadas inválidas. Se esperan coordenadas geográficas WGS84 (longitud, latitud).');
+              }
+              if (positions > 5000) throw new Error('El lote supera el límite de 5.000 posiciones.');
+            }
+          }
+        }
+        return feature;
+      };
+
       document.getElementById('btn-apply-geojson').addEventListener('click', () => {
         const text = document.getElementById('geojson-textarea').value;
         try {
-          const parsed = JSON.parse(text);
-          forestMap.setGeoJSON(parsed);
+          const feature = validateImportedLot(JSON.parse(text));
+          forestMap.setGeoJSON(feature);
         } catch (e) {
-          alert('El formato ingresado no es un JSON válido.');
+          alert('No se pudo cargar el GeoJSON: ' + e.message);
+        }
+      });
+
+      const forestLotFileInput = document.getElementById('forest-lot-file');
+      const forestLotImportStatus = document.getElementById('forest-lot-import-status');
+      forestLotFileInput?.addEventListener('change', async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        if (file.size > 15 * 1024 * 1024) {
+          if (forestLotImportStatus) forestLotImportStatus.textContent = 'Archivo rechazado: supera el límite de 15 MB.';
+          forestLotFileInput.value = '';
+          return;
+        }
+        if (forestLotImportStatus) forestLotImportStatus.textContent = 'Leyendo geometría…';
+        try {
+          const source = await file.text();
+          const extension = file.name.split('.').pop()?.toLowerCase();
+          let imported;
+          if (extension === 'kml' || file.type === 'application/vnd.google-earth.kml+xml') {
+            imported = parseKMLToGeoJSON(source);
+          } else if (['geojson', 'json'].includes(extension) || file.type === 'application/geo+json' || file.type === 'application/json') {
+            try { imported = JSON.parse(source); }
+            catch (_) { throw new Error('El archivo no contiene un JSON válido.'); }
+          } else {
+            throw new Error('Formato no reconocido. Seleccioná un archivo .geojson, .json o .kml.');
+          }
+          const feature = validateImportedLot(imported);
+          if (!forestMap.setGeoJSON(feature)) throw new Error('La geometría no pudo aplicarse al mapa.');
+          const importedName = feature.properties?.name || file.name.replace(/\.(geojson|json|kml)$/i, '');
+          const lotNameInput = document.getElementById('lot-name-input');
+          if (lotNameInput && importedName) lotNameInput.value = importedName;
+          if (forestLotImportStatus) forestLotImportStatus.textContent = 'Lote importado correctamente. La geometría quedó activa para los análisis forestales y territoriales.';
+        } catch (error) {
+          if (forestLotImportStatus) forestLotImportStatus.textContent = 'No se pudo importar el lote: ' + error.message;
+        } finally {
+          forestLotFileInput.value = '';
         }
       });
 
