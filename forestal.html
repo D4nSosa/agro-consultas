@@ -1161,8 +1161,10 @@
       document.getElementById('btn-apply-geojson').addEventListener('click', () => {
         const text = document.getElementById('geojson-textarea').value;
         try {
-          const feature = validateImportedLot(JSON.parse(text));
-          forestMap.setGeoJSON(feature);
+          const parsed = JSON.parse(text);
+          const validation = validateGeoJSON(parsed);
+          if (!validation.valid) throw new Error(validation.error);
+          forestMap.setGeoJSON(validation.feature);
         } catch (e) {
           alert('No se pudo cargar el GeoJSON: ' + e.message);
         }
