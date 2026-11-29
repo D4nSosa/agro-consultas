@@ -1885,6 +1885,7 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 "sourceUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-1-grd",
                 "stats": stats,
                 "processingDiagnostics": {"elapsedMs": total_ms, "sceneProcessingMs": processing_ms, "sceneAttempts": scene_index, "sceneAttemptLimit": max_scene_attempts, "executionMode": "bounded-synchronous"},
+                "pixelQuality": {"vvValidSamples": stats.get("vvSampleCount", 0), "vhValidSamples": stats.get("vhSampleCount", 0), "pairedSampleCount": stats.get("sampleCount", 0), "noiseRemovalApplied": stats.get("noiseRemovalApplied", False)},
                 "interpretation": {
                     "status": "NOT_INFERRED",
                     "message": "No se infieren humedad del suelo, biomasa, especie, sanidad ni estructura forestal a partir de DN sin calibración radiométrica validada."
