@@ -206,11 +206,20 @@ def gaez_analyze(req: LotDatasetRequest):
                 band = data[0]
                 if band.size > 2_000_000:
                     raise ValueError("El lote abarca demasiados píxeles para generar una vista previa en una sola consulta. Reducí el área o dividí el lote.")
-                aoi_pixel_count = int(np.count_nonzero(~np.ma.getmaskarray(band)))
-                values = band.compressed()
+                from rasterio.features import geometry_mask
+                aoi_mask = geometry_mask(
+                    [projected],
+                    out_shape=band.shape,
+                    transform=out_transform,
+                    invert=True,
+                    all_touched=True,
+                )
+                aoi_pixel_count = int(np.count_nonzero(aoi_mask))
+                raw_values = np.asarray(np.ma.getdata(band))
+                valid_mask = aoi_mask & ~np.ma.getmaskarray(band) & np.isfinite(raw_values)
                 if dataset.nodata is not None:
-                    values = values[values != dataset.nodata]
-                values = values[np.isfinite(values)]
+                    valid_mask &= raw_values != dataset.nodata
+                values = raw_values[valid_mask]
                 valid_pixel_count = int(values.size)
                 if not values.size:
                     # GAEZ may publish a file globally while its cells are NoData
@@ -259,7 +268,6 @@ def gaez_analyze(req: LotDatasetRequest):
                     "valid_pixel_count": valid_pixel_count,
                     "nodata_or_invalid_pixel_count": max(0, aoi_pixel_count - valid_pixel_count),
                     "valid_pixel_percent": round(valid_pixel_count * 100.0 / max(1, aoi_pixel_count), 2),
-                    "spatial_support": "VERY_LOW" if valid_pixel_count < 5 else ("LOW" if valid_pixel_count < 30 else "MULTI_PIXEL"),
                 }
                 resolution = [abs(float(value)) for value in dataset.res]
                 crs = dataset.crs.to_string()
