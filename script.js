@@ -832,7 +832,7 @@ export async function renderHistoriaClimaticaUI(lat, lng, ubicacionNombre, cache
 }
 
 /**
- * Renderiza la sección de Radar SAR Sentinel-1 (Banda C Todo Clima)
+ * Renderiza la sección de retrodispersión radar Sentinel-1
  */
 export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
   const container = document.getElementById("sar-radar-container");
@@ -871,7 +871,7 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
   container.innerHTML = `
     <div style="text-align: center; padding: 20px;">
       <span style="font-size: 1.5rem; display: block; margin-bottom: 8px;">⏳</span>
-      <p style="margin: 0; color: var(--texto-secundario); font-size: 0.9rem;">Consultando imágenes Radar SAR Sentinel-1 (Banda C todo clima)...</p>
+      <p style="margin: 0; color: var(--texto-secundario); font-size: 0.9rem;">Consultando escenas Sentinel-1 y procesando retrodispersión VV/VH...</p>
     </div>
   `;
 
