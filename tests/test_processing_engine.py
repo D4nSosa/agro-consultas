@@ -29,7 +29,7 @@ def test_capabilities_lists_allowlisted_global_catalogs():
 def test_scene_discovery_normalizes_all_three_collections(monkeypatch):
     from backend import processing_engine
     calls=[]
-    def fake_read(provider, body):
+    def fake_read(provider, body, timeout=25):
         calls.append((provider["collection"],body))
         return {"type":"FeatureCollection","features":[feature(provider["collection"],provider["collection"]+"_TEST")],"links":[]}
     monkeypatch.setattr(processing_engine,"_read_stac_page",fake_read)
@@ -168,7 +168,7 @@ def test_engine_reports_truncation_when_provider_ignores_limit(monkeypatch):
         "features": [feature(item_id=f"SCENE_{i}") for i in range(6)],
         "links": [],
     }
-    monkeypatch.setattr(processing_engine, "_read_stac_page", lambda _provider, _body: page)
+    monkeypatch.setattr(processing_engine, "_read_stac_page", lambda _provider, _body, timeout=25: page)
     found, has_more, page_count = processing_engine._read_stac_pages(
         processing_engine.PROVIDERS["sentinel-1-grd"],
         {"collections": ["sentinel-1-grd"], "limit": 2},
@@ -188,8 +188,8 @@ def test_engine_pagination_never_exceeds_requested_total_limit(monkeypatch):
     second = {"type": "FeatureCollection",
               "features": [feature(item_id=f"PAGE2_{i}") for i in range(4)],
               "links": [{"rel": "next", "href": "https://earth-search.aws.element84.com/v1/search?page=3", "method": "GET"}]}
-    monkeypatch.setattr(processing_engine, "_read_stac_page", lambda _provider, _body: first)
-    monkeypatch.setattr(processing_engine, "_read_stac_next_page", lambda _provider, _link: second)
+    monkeypatch.setattr(processing_engine, "_read_stac_page", lambda _provider, _body, timeout=25: first)
+    monkeypatch.setattr(processing_engine, "_read_stac_next_page", lambda _provider, _link, timeout=25: second)
 
     found, has_more, page_count = processing_engine._read_stac_pages(
         processing_engine.PROVIDERS["sentinel-1-grd"],
@@ -210,8 +210,8 @@ def test_engine_reads_bounded_stac_pagination(monkeypatch):
          "links": [{"rel": "next", "href": "https://earth-search.aws.element84.com/v1/search?token=page2", "method": "GET"}]},
         {"type": "FeatureCollection", "features": [feature(item_id="PAGE_2")], "links": []},
     ]
-    monkeypatch.setattr(processing_engine, "_read_stac_page", lambda _provider, _body: pages[0])
-    monkeypatch.setattr(processing_engine, "_read_stac_next_page", lambda _provider, _link: pages[1])
+    monkeypatch.setattr(processing_engine, "_read_stac_page", lambda _provider, _body, timeout=25: pages[0])
+    monkeypatch.setattr(processing_engine, "_read_stac_next_page", lambda _provider, _link, timeout=25: pages[1])
     found, has_more, page_count = processing_engine._read_stac_pages(
         processing_engine.PROVIDERS["sentinel-1-grd"], {"collections": ["sentinel-1-grd"]}, max_pages=5
     )
