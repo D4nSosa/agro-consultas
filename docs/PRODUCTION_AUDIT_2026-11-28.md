@@ -1,4 +1,6 @@
-# Auditoría de producción y mantenimiento
+# Auditoría histórica de producción y mantenimiento (corte 28-11-2026)
+
+> Documento histórico. Sus descripciones reflejan el estado y la evidencia disponibles al 28-11-2026. La implementación posterior de Sentinel-1 en el commit `c914666` incorporó calibración sigma0 elipsoidal con LUT ESA; consultar `TECHNICAL_STATUS_2026-12-01.md` para el estado corregido y sus límites. No utilizar esta auditoría histórica como descripción del código actual.
 
 **Fecha de corte:** 28 de noviembre de 2026  
 **Producción:** https://agro-consultas.vercel.app  
