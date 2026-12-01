@@ -169,16 +169,16 @@
       </div>
     </div>
 
-    <!-- Sección de Radar SAR Sentinel-1 (Banda C Todo Clima) -->
+    <!-- Sección de Radar SAR Sentinel-1 -->
     <div class="card" style="margin-bottom: 25px; padding: 20px;" id="sar-radar-card">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; border-bottom: 2px solid var(--verde-principal); padding-bottom: 10px;">
         <h3 style="margin: 0; color: var(--verde-principal); font-size: 1.15rem; display: flex; align-items: center; gap: 8px;">
-          📡 Radar SAR Sentinel-1 (Banda C Penetrante de Nubes / Todo Clima)
+          📡 Radar SAR Sentinel-1 (Banda C, observación con nubosidad)
         </h3>
-        <span class="badge-origin real" style="font-size: 0.78rem;">📡 Satelital Todo Clima</span>
+        <span class="badge-origin real" style="font-size: 0.78rem;">📡 Radar independiente de nubosidad</span>
       </div>
       <p style="margin: 0 0 12px 0; font-size: 0.85rem; color: var(--texto-secundario);">
-        Monitoreo de retrodispersión radar (VV/VH) que atraviesa nubes y niebla para evaluar la humedad del suelo y la biomasa vegetativa en cualquier condición meteorológica.
+        Consulta de retrodispersión radar Sentinel-1 VV/VH con calibración sigma0 elipsoidal mediante LUT ESA. La señal puede observarse con nubosidad, pero depende de la geometría de adquisición y de las propiedades de la superficie; no mide directamente humedad del suelo ni biomasa y no reemplaza observaciones de campo.
       </p>
       <div id="sar-radar-container">
         <div class="empty-state" style="text-align: center; padding: 20px;">

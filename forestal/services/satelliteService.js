@@ -1,6 +1,6 @@
 /**
  * Cliente satelital del módulo Forestal.
- * El backend centraliza Earth Search STAC, conserva radiometría y filtra escenas por geometría exacta.
+ * El backend centraliza Earth Search STAC, conserva metadatos radiométricos y filtra escenas por intersección geométrica con el AOI.
  */
 
 const BACKEND_STAC_ENDPOINT = '/api/forest/stac';
