@@ -52,7 +52,7 @@ def test_scene_discovery_normalizes_all_three_collections(monkeypatch):
 def test_point_feature_aoi_and_cache(monkeypatch):
     from backend import processing_engine
     calls=[]
-    def fake_read(provider,body):
+    def fake_read(provider,body,timeout=25):
         calls.append(body)
         return {"type":"FeatureCollection","features":[feature()],"links":[]}
     monkeypatch.setattr(processing_engine,"_read_stac_page",fake_read)
@@ -67,7 +67,7 @@ def test_point_feature_aoi_and_cache(monkeypatch):
 
 def test_partial_provider_failure_is_not_reported_as_zero_scenes(monkeypatch):
     from backend import processing_engine
-    def fake_read(provider,body):
+    def fake_read(provider,body,timeout=25):
         if provider["collection"]=="sentinel-2-l2a": raise TimeoutError("catalog timeout")
         return {"type":"FeatureCollection","features":[feature()],"links":[]}
     monkeypatch.setattr(processing_engine,"_read_stac_page",fake_read)
