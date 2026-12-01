@@ -1888,7 +1888,7 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 "pixelQuality": {"vvValidSamples": stats.get("vvSampleCount", 0), "vhValidSamples": stats.get("vhSampleCount", 0), "pairedSampleCount": stats.get("sampleCount", 0), "noiseRemovalApplied": stats.get("noiseRemovalApplied", False)},
                 "interpretation": {
                     "status": "NOT_INFERRED",
-                    "message": "No se infieren humedad del suelo, biomasa, especie, sanidad ni estructura forestal a partir de DN sin calibración radiométrica validada."
+                    "message": "La calibración sigma0 elipsoidal describe retrodispersión radar calibrada; no habilita por sí sola inferencias de humedad del suelo, biomasa, especie, sanidad ni estructura forestal."
                 },
                 "limitations": [
                     "Se aplica calibración radiométrica sigma0 elipsoidal con las LUT ESA específicas de VV y VH; los valores lineales se convierten a dB mediante 10·log10.",
