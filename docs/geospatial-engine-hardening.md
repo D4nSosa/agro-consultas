@@ -36,3 +36,8 @@ La prueba unitaria cubre la regresión uint16/NaN. Antes de considerar validada 
 - Una variable fuera del rango de la ficha se reporta como limitante; su severidad cuantitativa queda sin clasificar hasta contar con umbrales específicos y validados para cultivo y región.
 - La salida conserva `calidadEvidencia` del motor de compatibilidad.
 - Los valores estáticos `rendimientoEstimado` del catálogo se acompañan de `rendimientoReferencia`, identificados como referencias de catálogo no aplicables al lote. No son predicciones, ni escenarios conservador/base/favorable, ni sustituyen registros de cosecha.
+
+
+## Interpretación Sentinel-1 (actualización 01-12-2026)
+
+La salida exitosa aplica calibración radiométrica sigma0 elipsoidal mediante LUT ESA específicas para VV y VH. Los valores lineales se convierten a dB. Esto no equivale a RTC gamma0-terrain: la corrección topográfica no está aplicada. La corrección de ruido térmico se aplica únicamente cuando las anotaciones de ruido están disponibles y pueden interpretarse; su estado se devuelve en `calibration.thermalNoiseRemovalApplied` y `calibration.thermalNoiseWarnings`. La calibración no permite inferir por sí sola humedad del suelo, biomasa, especie, sanidad o estructura forestal. La respuesta conserva `interpretation.status = NOT_INFERRED` para explicitar ese límite.
