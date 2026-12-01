@@ -44,15 +44,22 @@ Las correcciones de este documento se preparan en la rama `fix/audit-integral-fi
 
 ## Pruebas y despliegues
 
-- No se ejecutaron despliegues ni builds de Vercel para esta rama.
-- La configuración de Vercel agrega esta rama a `git.deploymentEnabled: false` para impedir previews automáticos.
+- En los primeros commits de la rama se generaron seis previews automáticos de Vercel: dos terminaron READY y cuatro CANCELED. Ninguno fue un despliegue de producción.
+- Después se configuró en el proyecto Vercel un Ignored Build Step que omite builds únicamente cuando `VERCEL_GIT_COMMIT_REF` es `fix/audit-integral-final-2026-12`. Los commits posteriores `189b451`, `4fa83fd` y `0985b0e` no generaron nuevos despliegues; el listado de Vercel permaneció en seis. No se hicieron despliegues manuales.
+- La última producción continúa siendo el commit `c914666fd424347313e42a4bffa4df28d11669b6`, estado READY. La rama no se publicó en producción.
 - El commit de producción `c914666fd424347313e42a4bffa4df28d11669b6` incorporó el workflow `.github/workflows/geospatial-backend-tests.yml`, que se activa en pull requests hacia `main` cuando cambian rutas geoespaciales relevantes o mediante ejecución manual.
 - Ese workflow ejecuta únicamente `tests/test_raster_mask_handling.py`; no es una suite integral del producto.
-- No se afirma que el workflow haya pasado hasta consultar el resultado de una ejecución asociada a esta revisión.
-- La validación remota Sentinel-1/Sentinel-2, GPS físico y flujos de persistencia entre dispositivos continúa pendiente.
+- En el commit `0985b0e4f69def0f3661b2c26050fea13b091506`, el workflow de regresión geoespacial (#9) terminó SUCCESS y la regresión de recomendaciones territoriales (#440) terminó SUCCESS.
+- En la validación integral (#690), el job `frontend-geometry` terminó SUCCESS y `backend-tests` terminó SUCCESS. El job `live-source-smoke` seguía en ejecución al momento de esta actualización; no se anticipa su resultado.
+- La validación remota de escenas Sentinel-1/Sentinel-2, GPS físico y flujos de persistencia entre dispositivos continúa pendiente aunque pasen las pruebas automatizadas.
 
 ## Criterio de cierre
 
 No fusionar ni publicar esta rama hasta revisar el diff completo, ejecutar las pruebas automatizadas disponibles, resolver los fallos y realizar una prueba de extremo a extremo con un GeoJSON real. No declarar un módulo como completamente validado solo por la existencia de una ruta, componente, endpoint o despliegue READY.
 
 El repositorio puede pasar a privado sin afectar por sí mismo al sitio ya desplegado en Vercel, pero deben revisarse las integraciones Git de Vercel y los permisos del equipo después del cambio de visibilidad.
+
+
+## Visibilidad del repositorio
+
+Al corte de esta actualización el repositorio sigue siendo público. La integración GitHub disponible en esta sesión no expone una operación para cambiar la visibilidad del repositorio; el cambio a privado debe confirmarse desde GitHub: Settings → General → Danger Zone → Change repository visibility. Antes de confirmar, verificar que la GitHub App de Vercel conserve acceso al repositorio privado para no interrumpir futuras integraciones. El sitio ya desplegado permanece en Vercel, pero los despliegues futuros dependen de que la conexión Git mantenga permisos.
