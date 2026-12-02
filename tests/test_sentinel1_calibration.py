@@ -149,3 +149,26 @@ def test_sample_source_coordinates_requires_gcp_crs():
     gcps = [GroundControlPoint(row=0, col=0, x=0, y=0)]
     with pytest.raises(ValueError, match="no declara CRS"):
         _sample_source_coordinates(gcps, np.asarray([0.0]), np.asarray([0.0]), None)
+
+
+
+def test_calibration_lut_rejects_non_monotonic_pixel_grid():
+    xml = b"""<calibration>
+    <calibrationVectorList>
+      <calibrationVector><line>0</line><pixel>0 0</pixel><sigmaNought>2 2</sigmaNought></calibrationVector>
+      <calibrationVector><line>10</line><pixel>0 0</pixel><sigmaNought>2 2</sigmaNought></calibrationVector>
+    </calibrationVectorList></calibration>"""
+    import pytest
+    with pytest.raises(ValueError, match="monótona"):
+        parse_calibration_lut(xml)
+
+
+def test_noise_lut_rejects_non_finite_or_non_monotonic_grid():
+    xml = b"""<noise>
+    <noiseVectorList>
+      <noiseVector><line>0</line><pixel>0 0</pixel><noiseLut>1 1</noiseLut></noiseVector>
+      <noiseVector><line>10</line><pixel>0 0</pixel><noiseLut>1 1</noiseLut></noiseVector>
+    </noiseVectorList></noise>"""
+    import pytest
+    with pytest.raises(ValueError, match="monótona"):
+        parse_noise_lut(xml)
