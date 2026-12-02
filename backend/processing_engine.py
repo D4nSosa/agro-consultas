@@ -86,23 +86,12 @@ class DatasetAnalysisRequest(BaseModel):
 
 
 def _validated_geometry(value: dict[str, Any]):
-    if not isinstance(value, dict):
-        raise HTTPException(status_code=422, detail="El AOI debe ser una geometría GeoJSON.")
-    if value.get("type") == "Feature":
-        value = value.get("geometry")
-    if not isinstance(value, dict) or value.get("type") not in ("Point", "Polygon", "MultiPolygon"):
-        raise HTTPException(status_code=422, detail="El AOI debe ser Point, Polygon o MultiPolygon GeoJSON.")
+    from backend.geometry_validation import validate_aoi
+
     try:
-        geom = shape(value)
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"GeoJSON inválido: {str(exc)[:120]}")
-    if geom.is_empty or not geom.is_valid:
-        reason = explain_validity(geom) if not geom.is_empty else "geometría vacía"
-        raise HTTPException(status_code=422, detail=f"Geometría inválida: {reason}")
-    west, south, east, north = geom.bounds
-    if not all(-180 <= x <= 180 for x in (west, east)) or not all(-90 <= y <= 90 for y in (south, north)):
-        raise HTTPException(status_code=422, detail="Las coordenadas deben estar en WGS84 (longitud/latitud).")
-    return geom
+        return validate_aoi(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 def _cache_key(geometry: dict, start: dt.date, end: dt.date, collections: list[str], limit: int) -> str:
