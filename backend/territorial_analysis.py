@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import threading
 import time
 import urllib.parse
@@ -115,6 +116,32 @@ def _gaez_catalog():
         return records
 
 
+def _gaez_raster_url(record: dict[str, Any]) -> str:
+    """Build a public GAEZ URL from validated catalog path segments only."""
+    mapset = str(record.get("MAPSET_CODE") or "").strip()
+    filename = str(record.get("FILE_NAME") or "").strip()
+    if not filename.lower().endswith(".tif"):
+        filename += ".tif"
+    segment_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
+    if (
+        not segment_pattern.fullmatch(mapset)
+        or not segment_pattern.fullmatch(filename)
+        or mapset in {".", ".."}
+        or filename in {".", ".."}
+        or ".." in mapset
+        or ".." in filename
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="El catálogo FAO devolvió un identificador de archivo GAEZ no válido.",
+        )
+    return (
+        f"{GAEZ_BASE_URL}/"
+        f"{urllib.parse.quote(mapset, safe='')}/"
+        f"{urllib.parse.quote(filename, safe='')}"
+    )
+
+
 def _option_values(records, field):
     return sorted({row[field] for row in records if row.get(field)})
 
@@ -176,10 +203,7 @@ def gaez_analyze(req: LotDatasetRequest):
     if len(matches) > 1:
         raise HTTPException(status_code=409, detail=f"La selección coincide con {len(matches)} archivos. Ajustá período, clima, SSP o nivel de insumo.")
     record = matches[0]
-    filename = record["FILE_NAME"]
-    if not filename.lower().endswith(".tif"):
-        filename += ".tif"
-    url = f"{GAEZ_BASE_URL}/{urllib.parse.quote(record['MAPSET_CODE'])}/{urllib.parse.quote(filename)}"
+    url = _gaez_raster_url(record)
     try:
         import numpy as np
         import rasterio
