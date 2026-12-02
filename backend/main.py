@@ -1111,18 +1111,12 @@ def calculate_ndvi(req: NDVIAnalysisRequest):
         mean_val = selected_stats["mean"]
         actual_date = selected_product.get("date") or target_date
         cloud_pct = selected_product.get("cloudCover")
-        if mean_val >= 0.65:
-            v_class = "Vegetación densa / vigor alto"
-            desc = "La respuesta espectral NDVI es alta en los píxeles válidos observados."
-        elif mean_val >= 0.35:
-            v_class = "Vegetación moderada"
-            desc = "La respuesta espectral NDVI es intermedia en los píxeles válidos observados."
-        elif mean_val >= 0.15:
-            v_class = "Vegetación escasa"
-            desc = "La respuesta espectral NDVI es baja en los píxeles válidos observados."
-        else:
-            v_class = "Baja respuesta de vegetación"
-            desc = "La respuesta espectral NDVI es muy baja; puede corresponder a suelo, agua, cobertura escasa u otras condiciones."
+        v_class = "NDVI_MEDIO_OBSERVADO"
+        desc = (
+            f"NDVI medio de {mean_val:.3f} calculado sobre píxeles válidos de la escena. "
+            "El índice describe respuesta espectral; no se asigna una clase de vigor o aptitud "
+            "sin calibración local por cobertura, especie, fenología y condiciones de observación."
+        )
 
         collection = selected_product.get("collection")
         aoi_coverage_percent = _scene_aoi_coverage_percent(
