@@ -304,16 +304,23 @@ def get_geom_dict(pydantic_obj):
     return pydantic_obj.dict()
 
 def validate_geometry_shape(geom_dict):
-    """Valida la geometría Shapely, límites WGS84 y rango de superficie."""
+    """Valida geometrías GeoJSON WGS84 sin alterar silenciosamente el AOI."""
     try:
         geom_shape = shape(geom_dict)
     except Exception as err:
         raise HTTPException(status_code=400, detail=f"Estructura GeoJSON inválida: {str(err)}")
 
+    if geom_shape.geom_type not in ("Point", "Polygon", "MultiPolygon"):
+        raise HTTPException(status_code=422, detail="La geometría debe ser Point, Polygon o MultiPolygon.")
+    if geom_shape.is_empty:
+        raise HTTPException(status_code=422, detail="La geometría está vacía.")
     if not geom_shape.is_valid:
-        geom_shape = geom_shape.buffer(0)
-        if not geom_shape.is_valid:
-            raise HTTPException(status_code=400, detail="Geometría GeoJSON autointersecada o topológicamente inválida.")
+        from shapely.validation import explain_validity
+        reason = explain_validity(geom_shape)
+        raise HTTPException(
+            status_code=422,
+            detail=f"Geometría inválida; no se modificó automáticamente: {reason}",
+        )
 
     bounds = geom_shape.bounds # minx, miny, maxx, maxy
     if bounds[0] < -180.0 or bounds[2] > 180.0 or bounds[1] < -90.0 or bounds[3] > 90.0:
