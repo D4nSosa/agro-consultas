@@ -813,24 +813,24 @@ export async function renderHistoriaClimaticaUI(lat, lng, ubicacionNombre, cache
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 15px;">
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
           <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">🌧️ Precipitación acumulada · ${escapeHTML(periodLabel)}</div>
-        <div style="font-size: 1.3rem; font-weight: 800; color: var(--verde-principal); margin: 4px 0;">${d.periodMetrics.precipitacionAcumuladaMm} mm</div>
-          <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${d.historicalAverages.precipitacionMediaAnualMm} mm/año</div>
+        <div style="font-size: 1.3rem; font-weight: 800; color: var(--verde-principal); margin: 4px 0;">${escapeHTML(d.periodMetrics.precipitacionAcumuladaMm)} mm</div>
+          <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${escapeHTML(d.historicalAverages.precipitacionMediaAnualMm)} mm/año</div>
         <span class="compatibility-badge ${precDiffBadge}" style="display: inline-block; margin-top: 6px; font-size: 0.75rem;">${escapeHTML(d.comparison.clasificacionPrecipitacion)}</span>
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
           <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">🌡️ Temperatura media · ${periodLabel}</div>
-        <div style="font-size: 1.3rem; font-weight: 800; color: #e67e22; margin: 4px 0;">${d.periodMetrics.temperaturaMediaC}°C</div>
-          <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${d.historicalAverages.temperaturaMediaHistoricaC}°C</div>
+        <div style="font-size: 1.3rem; font-weight: 800; color: #e67e22; margin: 4px 0;">${escapeHTML(d.periodMetrics.temperaturaMediaC)}°C</div>
+          <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${escapeHTML(d.historicalAverages.temperaturaMediaHistoricaC)}°C</div>
         <span class="compatibility-badge ${tempDiffBadge}" style="display: inline-block; margin-top: 6px; font-size: 0.75rem;">${escapeHTML(d.comparison.clasificacionTemperatura)}</span>
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
         <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">📊 Extremos y Variables Agroclimáticas</div>
         <div style="font-size: 0.82rem; margin-top: 6px; line-height: 1.5; color: var(--texto-principal);">
-          <div>🔥 <strong>Temp. Máxima Absoluta:</strong> ${d.periodMetrics.temperaturaMaximaAbsolutaC}°C</div>
-          <div>❄️ <strong>Temp. Mínima Absoluta:</strong> ${d.periodMetrics.temperaturaMinimaAbsolutaC}°C</div>
-          <div>💧 <strong>Humedad Relativa:</strong> ${d.periodMetrics.humedadRelativaMediaPct}%</div>
+          <div>🔥 <strong>Temp. Máxima Absoluta:</strong> ${escapeHTML(d.periodMetrics.temperaturaMaximaAbsolutaC)}°C</div>
+          <div>❄️ <strong>Temp. Mínima Absoluta:</strong> ${escapeHTML(d.periodMetrics.temperaturaMinimaAbsolutaC)}°C</div>
+          <div>💧 <strong>Humedad Relativa:</strong> ${escapeHTML(d.periodMetrics.humedadRelativaMediaPct)}%</div>
         </div>
       </div>
     </div>
@@ -929,13 +929,13 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
         <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">📡 VV — σ⁰ medio calibrado</div>
         <div style="font-size: 1.3rem; font-weight: 800; color: #2980b9; margin: 4px 0;">${vvText} dB</div>
-        <div style="font-size: 0.8rem; color: var(--texto-secundario);">Lineal: ${vvLinear} · Muestras válidas: ${s.vvSampleCount ?? s.sampleCount ?? 0}</div>
+        <div style="font-size: 0.8rem; color: var(--texto-secundario);">Lineal: ${vvLinear} · Muestras válidas: ${escapeHTML(s.vvSampleCount ?? s.sampleCount ?? 0)}</div>
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
         <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">📡 VH — σ⁰ medio calibrado</div>
         <div style="font-size: 1.3rem; font-weight: 800; color: var(--verde-principal); margin: 4px 0;">${vhText} dB</div>
-        <div style="font-size: 0.8rem; color: var(--texto-secundario);">Lineal: ${vhLinear} · Muestras válidas: ${s.vhSampleCount ?? s.sampleCount ?? 0}</div>
+        <div style="font-size: 0.8rem; color: var(--texto-secundario);">Lineal: ${vhLinear} · Muestras válidas: ${escapeHTML(s.vhSampleCount ?? s.sampleCount ?? 0)}</div>
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
@@ -1175,7 +1175,7 @@ function createSingleRecommendationCardHtml(c) {
           <div style="display: flex; align-items: center; gap: 10px;">
             <span style="font-size: 2rem;">${icon}</span>
             <div>
-              <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800;">${c.nombre}</h3>
+              <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800;">${escapeHTML(c.nombre)}</h3>
             </div>
           </div>
           <span class="compatibility-badge ${badgeClass}" style="font-size: 0.8rem; padding: 4px 10px;">
@@ -1184,22 +1184,22 @@ function createSingleRecommendationCardHtml(c) {
         </div>
 
         <p style="font-size: 0.88rem; line-height: 1.4; color: var(--texto-principal); margin-bottom: 10px;">
-          ${c.descripcion}
+          ${escapeHTML(c.descripcion)}
         </p>
 
         <div style="background: rgba(0,0,0,0.03); border-radius: 8px; padding: 10px; font-size: 0.82rem; margin-bottom: 10px;">
-          <strong>💡 Factor Clave:</strong> ${factorText}
-          ${c.riesgos && c.riesgos.length > 0 ? `<div style="margin-top: 4px; color: #c0392b;"><strong>⚠️ Limitante Principal:</strong> ${c.riesgos[0]}</div>` : ''}
-          ${c.datosFaltantes && c.datosFaltantes.length > 0 ? `<div style="margin-top: 6px;"><strong>Datos que faltan para clasificar:</strong><ul style="margin:4px 0 0 18px;padding:0;">${c.datosFaltantes.map(item => `<li>${item}</li>`).join("")}</ul></div>` : ''}
+          <strong>💡 Factor Clave:</strong> ${escapeHTML(factorText)}
+          ${c.riesgos && c.riesgos.length > 0 ? `<div style="margin-top: 4px; color: #c0392b;"><strong>⚠️ Limitante Principal:</strong> ${escapeHTML(c.riesgos[0])}</div>` : ''}
+          ${c.datosFaltantes && c.datosFaltantes.length > 0 ? `<div style="margin-top: 6px;"><strong>Datos que faltan para clasificar:</strong><ul style="margin:4px 0 0 18px;padding:0;">${c.datosFaltantes.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul></div>` : ''}
         </div>
 
         <div style="font-size:.8rem;background:rgba(0,0,0,.025);border:1px solid var(--borde-suave);border-radius:7px;padding:9px;margin-bottom:10px;">
-          <strong>🧪 Requerimiento edáfico:</strong> ${soilRequirementSummary}
-          <div style="margin-top:4px;color:var(--texto-secundario);">pH observado en el punto: ${phObserved}. No se reemplaza un dato ausente por un valor estimado.</div>
+          <strong>🧪 Requerimiento edáfico:</strong> ${escapeHTML(soilRequirementSummary)}
+          <div style="margin-top:4px;color:var(--texto-secundario);">pH observado en el punto: ${escapeHTML(phObserved)}. No se reemplaza un dato ausente por un valor estimado.</div>
         </div>
         <div style="font-size: 0.8rem; color: var(--texto-secundario); display: flex; justify-content: space-between;">
-          <span>📅 Siembra: <strong>${c.siembra}</strong></span>
-          <span>🌾 Cosecha: <strong>${c.cosecha}</strong></span>
+          <span>📅 Siembra: <strong>${escapeHTML(c.siembra)}</strong></span>
+          <span>🌾 Cosecha: <strong>${escapeHTML(c.cosecha)}</strong></span>
         </div>
       </article>
     `;
@@ -1214,7 +1214,7 @@ function createSingleRecommendationCardHtml(c) {
             </div>
           </div>
           <div>
-            <span class="compatibility-badge ${badgeClass}">${compatibilityLabel}</span>
+            <span class="compatibility-badge ${badgeClass}">${escapeHTML(compatibilityLabel)}</span>
           </div>
         </div>
 
@@ -1228,8 +1228,8 @@ function createSingleRecommendationCardHtml(c) {
           </div>
           <div style="background: rgba(0,0,0,0.02); padding: 10px; border-radius: 6px; border: 1px solid var(--borde-suave);">
             <strong>🌱 Requerimientos Trazables</strong>
-            <div>Suelo: ${c.reqSuelo}</div>
-            <div>Clima: ${c.reqClima}</div>
+            <div>Suelo: ${escapeHTML(c.reqSuelo)}</div>
+            <div>Clima: ${escapeHTML(c.reqClima)}</div>
           </div>
         </div>
 
@@ -1243,9 +1243,9 @@ function createSingleRecommendationCardHtml(c) {
           <div style="background:rgba(0,0,0,.02);padding:10px;border-radius:6px;border:1px solid var(--borde-suave);">
             <strong>📍 Evidencia del punto consultado</strong>
             <div>pH observado: ${phObserved}</div>
-            <div>Textura: ${c.sueloObservado?.textura || "No disponible"}</div>
-            <div>Drenaje: ${c.sueloObservado?.drenaje || "No disponible"}</div>
-            <div style="color:var(--texto-secundario);font-size:.75rem;margin-top:4px;">Fuente: ${c.sueloObservado?.fuente || "No disponible"}</div>
+            <div>Textura: ${escapeHTML(c.sueloObservado?.textura || "No disponible")}</div>
+            <div>Drenaje: ${escapeHTML(c.sueloObservado?.drenaje || "No disponible")}</div>
+            <div style="color:var(--texto-secundario);font-size:.75rem;margin-top:4px;">Fuente: ${escapeHTML(c.sueloObservado?.fuente || "No disponible")}</div>
           </div>
           <div style="grid-column:1/-1;background:rgba(0,0,0,.02);padding:10px;border-radius:6px;border:1px solid var(--borde-suave);">
             <strong>🌦️ Requerimientos climáticos del cultivo</strong>
@@ -1257,18 +1257,18 @@ function createSingleRecommendationCardHtml(c) {
           <div class="report-body" style="font-size: 0.82rem;">
             <div class="report-block">
               <strong>💡 Factores Favorables:</strong>
-              <ul>${displayedMotives.map(m => `<li>${m}</li>`).join("")}</ul>
+              <ul>${displayedMotives.map(m => `<li>${escapeHTML(m)}</li>`).join("")}</ul>
             </div>
             ${c.riesgos && c.riesgos.length > 0 ? `
             <div class="report-block" style="color: #c0392b;">
               <strong>⚠️ Limitantes / Riesgos:</strong>
-              <ul>${c.riesgos.map(r => `<li>${r}</li>`).join("")}</ul>
+              <ul>${c.riesgos.map(r => `<li>${escapeHTML(r)}</li>`).join("")}</ul>
             </div>
             ` : ''}
             ${c.datosFaltantes && c.datosFaltantes.length ? `
             <div class="report-block" style="color:var(--texto-secundario);">
               <strong>Datos que faltan para clasificar:</strong>
-              <ul>${c.datosFaltantes.map(item => `<li>${item}</li>`).join("")}</ul>
+              <ul>${c.datosFaltantes.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>
             </div>` : ''}
             ${isReferenceProfile ? `
             <div class="report-block" style="color:var(--texto-secundario);">
