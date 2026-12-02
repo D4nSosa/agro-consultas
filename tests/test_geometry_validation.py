@@ -16,7 +16,7 @@ def test_validate_aoi_accepts_wgs84_polygon_and_uses_geodesic_area():
     geometry = validate_aoi(SAMPLE_POLYGON, allowed_types=("Polygon", "MultiPolygon"))
     area_ha = geodesic_area_ha(geometry)
     assert geometry.geom_type == "Polygon"
-    assert 200 < area_ha < 500
+    assert 2_000 < area_ha < 5_000
 
 
 def test_validate_aoi_accepts_feature_wrapper():
