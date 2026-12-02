@@ -1857,13 +1857,13 @@ def calculate_change_detection(req: ChangeDetectionRequest):
         unavailable_classification = "PAR_NO_TEMPORAL" if non_temporal_pair else "INSUFFICIENT_OBSERVATIONS"
         return {
             "period": {"dateA": dA, "dateB": dB},
-            "deltaNDVI": "INSUFFICIENT_OBSERVATIONS",
+            "deltaNDVI": "N/D" if non_temporal_pair else "INSUFFICIENT_OBSERVATIONS",
             "totalAreaHa": area_ha,
             "isPoint": is_point,
             "status": unavailable_status,
             "classification": unavailable_classification,
             "primaryMessage": "No hay dos fechas de adquisición distintas para comparar." if non_temporal_pair else "OBSERVACIONES INSUFICIENTES",
-            "description": "Se requieren escenas satelitales válidas con matrices de píxeles procesables para ambas fechas comparadas.",
+            "description": "Las escenas seleccionadas resolvieron a la misma fecha de adquisición; no existe un par temporal válido." if non_temporal_pair else "Se requieren escenas satelitales válidas con matrices de píxeles procesables para ambas fechas comparadas.",
             "attempts": attempts,
             "breakdown": {
                 "decrease": {"hectares": "N/D", "percent": "N/D"},
