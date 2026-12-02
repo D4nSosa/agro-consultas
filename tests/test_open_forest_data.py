@@ -80,8 +80,9 @@ def test_hansen_endpoint_returns_source_period_and_limits(monkeypatch):
         {"loss_by_year": {2024: {"pixels": 2, "area_ha": 0.18}},
          "tree_cover_2000": {"pixel_count": 3, "mean_percent": 65.0,
                              "median_percent": 60.0, "p90_percent": 90.0},
-         "valid_pixels": 3, "loss_pixels": 2, "tiles_read": 1,
-         "tiles_expected": 1, "tiles_skipped": 0, "partial_coverage": False}
+         "valid_pixels": 3, "valid_area_ha": 2.5, "loss_pixels": 2,
+         "tiles_read": 1, "tiles_expected": 1, "tiles_skipped": 0,
+         "partial_coverage": False}
     ))
     response = client.post("/api/territorial/forest/hansen/analyze", json={"geometry": POLYGON})
     assert response.status_code == 200
@@ -90,6 +91,10 @@ def test_hansen_endpoint_returns_source_period_and_limits(monkeypatch):
     assert payload["tree_cover_2000"]["mean_percent"] == 65.0
     assert payload["valid_pixels"] == 3
     assert payload["loss_pixels"] == 2
+    assert payload["valid_area_ha"] == 2.5
+    assert payload["area_ha"] > 0
+    assert payload["valid_area_percent"] > 0
+    assert payload["loss_area_ha_total"] == 0.18
     assert payload["partial_coverage"] is False
     assert any("plantaciones" in item for item in payload["limitations"])
 
