@@ -1129,6 +1129,11 @@ def calculate_ndvi(req: NDVIAnalysisRequest):
             geom_shape, selected_product.get("geometry")
         )
         selected_stats["aoiCoveragePercent"] = aoi_coverage_percent
+        selected_stats["aoiAreaHa"] = (
+            round(calculate_shapely_area(geom_shape) / 10000.0, 4)
+            if geom_shape.geom_type != "Point" else 0.0
+        )
+        selected_stats["aoiAreaMethod"] = "Geod WGS84"
         quality_mask_type = selected_stats.get("qualityMaskType")
         limitations = [
             "NDVI es un índice espectral; no mide directamente biomasa, rendimiento, sanidad ni humedad del suelo.",
