@@ -131,10 +131,20 @@ def _raster_path(href):
     return href
 
 
-def _sample_source_coordinates(gcps, xs, ys):
+def _sample_source_coordinates(gcps, xs, ys, gcp_crs):
     from rasterio.transform import GCPTransformer
+    from pyproj import CRS, Transformer
+
+    if gcp_crs is None:
+        raise ValueError("El COG Sentinel-1 no declara CRS para sus GCP.")
+    source_crs = CRS.from_user_input("EPSG:4326")
+    target_crs = CRS.from_user_input(gcp_crs)
+    if not target_crs.equals(source_crs):
+        coordinate_transformer = Transformer.from_crs(source_crs, target_crs, always_xy=True)
+        xs, ys = coordinate_transformer.transform(xs, ys)
+
     # Rasterio 1.3.10 supports the polynomial GCP transformer through this
-    # constructor. Do not pass the newer/unsupported TPS keyword here.
+    # constructor. TPS is not exposed by the pinned Rasterio API.
     with GCPTransformer(gcps) as transformer:
         rows, cols = transformer.rowcol(xs, ys, op=lambda value: value)
     return np.asarray(rows, dtype=np.float64), np.asarray(cols, dtype=np.float64)
@@ -198,9 +208,11 @@ def _process_polarisation(measurement_href, calibration_href, noise_href, geomet
     }
     with rasterio.Env(**env_options):
         with rasterio.open(_raster_path(measurement_href)) as source:
-            gcps, _gcp_crs = source.gcps
+            gcps, gcp_crs = source.gcps
             if not gcps:
                 raise ValueError("El COG Sentinel-1 no conserva GCP; no se puede vincular la LUT a los píxeles.")
+            if gcp_crs is None:
+                raise ValueError("El COG Sentinel-1 no declara CRS para sus GCP.")
             with WarpedVRT(source, crs="EPSG:4326") as vrt:
                 if isinstance(geometry, Point):
                     row, col = vrt.index(geometry.x, geometry.y)
@@ -225,7 +237,7 @@ def _process_polarisation(measurement_href, calibration_href, noise_href, geomet
                     xs, ys = xy(out_transform, rows, cols, offset="center")
                     xs, ys = np.asarray(xs, dtype=np.float64).ravel(), np.asarray(ys, dtype=np.float64).ravel()
 
-            q_line, q_pixel = _sample_source_coordinates(gcps, xs, ys)
+            q_line, q_pixel = _sample_source_coordinates(gcps, xs, ys, gcp_crs)
             shape = dn.shape
             calibrated, valid = _calibrate_array(dn.ravel(), q_line, q_pixel, calibration, noise)
             calibrated = calibrated.reshape(shape)
