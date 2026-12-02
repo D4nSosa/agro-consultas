@@ -426,3 +426,12 @@ def test_dem_source_pixel_budget_accepts_a_single_public_tile():
     datasets = [SimpleNamespace(width=3600, height=3600)]
     assert _validate_dem_source_pixel_budget(datasets) == 12_960_000
 
+def test_terrain_crs_handles_utm_zone_boundaries_and_polar_regions():
+    from backend.processing_engine import _terrain_projected_crs
+
+    assert _terrain_projected_crs(-180, 0) == "EPSG:32601"
+    assert _terrain_projected_crs(180, 0) == "EPSG:32660"
+    assert _terrain_projected_crs(-56, -28) == "EPSG:32721"
+    assert _terrain_projected_crs(20, 85) == "EPSG:3413"
+    assert _terrain_projected_crs(20, -81) == "EPSG:3031"
+
