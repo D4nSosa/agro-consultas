@@ -675,6 +675,7 @@ def test_change_detection_limits_hectares_to_valid_paired_pixel_coverage(monkeyp
                 "crs": "EPSG:32621",
                 "transform": [10, 0, 500000, 0, -10, 7000000],
                 "roiPixelCount": 4,
+                "aoiCoveragePercent": 100.0,
                 "sampleCount": 3,
             },
         }
@@ -693,6 +694,7 @@ def test_change_detection_limits_hectares_to_valid_paired_pixel_coverage(monkeyp
     assert result["validPairPixels"] == 3
     assert result["roiPixelCount"] == 4
     assert result["validPairCoveragePercent"] == 75.0
+    assert result["sceneCoveragePercent"] == 100.0
     assert result["pixelChangeThreshold"] == 0.15
     assert result["pixelChangeThresholdStatus"] == "UMBRAL_OPERATIVO_NO_VALIDADO"
     assert "SIGNIFICATIVA" not in result["classification"]
