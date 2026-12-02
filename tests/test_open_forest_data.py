@@ -87,8 +87,8 @@ def test_hansen_endpoint_returns_source_period_and_limits(monkeypatch):
          "tree_cover_2000": {"pixel_count": 3, "mean_percent": 65.0,
                              "median_percent": 60.0, "p90_percent": 90.0},
          "valid_pixels": 3, "valid_area_ha": 2.5, "loss_pixels": 2,
-         "tiles_read": 1, "tiles_expected": 1, "tiles_skipped": 0,
-         "partial_coverage": False}
+         "tiles_read": 1, "tiles_with_land": 1, "tiles_expected": 1,
+         "tiles_skipped": 0, "tiles_without_land": 0, "partial_coverage": False}
     ))
     response = client.post("/api/territorial/forest/hansen/analyze", json={"geometry": POLYGON})
     assert response.status_code == 200
@@ -102,6 +102,8 @@ def test_hansen_endpoint_returns_source_period_and_limits(monkeypatch):
     assert payload["valid_area_percent"] > 0
     assert payload["loss_area_ha_total"] == 0.18
     assert payload["partial_coverage"] is False
+    assert payload["tiles_with_land"] == 1
+    assert payload["tiles_without_land"] == 0
     assert any("plantaciones" in item for item in payload["limitations"])
 
 
