@@ -403,4 +403,4 @@ def test_stac_redirect_handler_rejects_cross_origin_redirects():
         None, None, 302, "Found", {}, "https://127.0.0.1/internal"
     )
     assert redirected is None
-\n
+
