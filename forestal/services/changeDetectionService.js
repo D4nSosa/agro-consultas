@@ -72,10 +72,10 @@ export function detectChanges(analysisA, analysisB, geometry) {
       status: 'SCENE_IDENTIFIED',
       spatialComparisonAvailable: false,
       period: { dateA, dateB, productA, productB },
-      deltaNDVI: 'Pendiente de procesamiento ráster',
+      deltaNDVI: 'N/D',
       totalAreaHa,
-      classification: 'PENDIENTE_PROCESAMIENTO_RASTER',
-      primaryMessage: 'Escenas identificadas; comparación NDVI todavía no disponible.',
+      classification: 'ESCENA_SIN_NDVI_PROCESADO',
+      primaryMessage: 'Escenas identificadas; NDVI no disponible para ambas fechas.',
       description: 'El catálogo confirmó productos satelitales, pero no hay estadísticas NDVI procesadas para ambas fechas.',
       breakdown: {
         decrease: { percent: 'N/D', hectares: 'N/D' },
@@ -249,28 +249,24 @@ export function detectChanges(analysisA, analysisB, geometry) {
     }
   }
 
-  // Si no disponemos de matriz ráster calculada de ambas fechas (stats.mean ausente), reportar status SCENE_IDENTIFIED sin desgloses sintéticos
-  let classification = 'PENDIENTE_PROCESAMIENTO_RASTER';
-  let primaryMessage = 'Escenas satelitales identificadas en catálogo STAC. Extracción de píxeles ráster pendiente.';
-  let detailedDescription = `Se identificaron escenas Sentinel-2 en catálogo STAC para ${dateA} (${productA}) y ${dateB} (${productB}). La cuantificación espacial por categoría de cambio (aumento, estabilidad, disminución) requiere la descarga de bandas multiespectrales B04 y B08 y el procesamiento espacial por píxel en el servidor backend.`;
-
+  // El catálogo identificó escenas, pero no hay estadísticas NDVI procesadas.
   return {
     success: true,
     status: 'SCENE_IDENTIFIED',
+    spatialComparisonAvailable: false,
     period: { dateA, dateB, productA, productB },
-    deltaNDVI: 'Pendiente de extracción de píxeles ráster',
-    totalAreaHa: totalAreaHa,
-    classification: classification,
-    primaryMessage: primaryMessage,
-    description: detailedDescription,
+    deltaNDVI: 'N/D',
+    totalAreaHa,
+    classification: 'ESCENA_SIN_NDVI_PROCESADO',
+    primaryMessage: 'Escenas identificadas; NDVI no disponible para ambas fechas.',
+    description: 'Hay metadatos de catálogo, pero no se dispone de estadísticas NDVI procesadas para las dos adquisiciones.',
     breakdown: {
-      decrease: { percent: 'Pendiente', hectares: 'Pendiente' },
-      stable: { percent: 'Pendiente', hectares: 'Pendiente' },
-      increase: { percent: 'Pendiente', hectares: 'Pendiente' }
+      decrease: { percent: 'N/D', hectares: 'N/D' },
+      stable: { percent: 'N/D', hectares: 'N/D' },
+      increase: { percent: 'N/D', hectares: 'N/D' }
     },
-    confidence: 'Metadatos y enlaces a bandas B04 y B08 recuperados desde catálogo STAC',
     limitations: [
-      'La cuantificación espacial por categoría de cambio requiere la descarga y procesamiento espacial por píxel en el servidor backend.'
+      'La identificación de escenas STAC no equivale a la descarga y procesamiento de bandas multiespectrales.'
     ]
   };
 }
