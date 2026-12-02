@@ -183,7 +183,11 @@ def _hansen_tile_origins(bounds):
         # El ecuador separa dos tiles distintos: 00S y 00N.
         south_low = -int(math.floor(abs(miny) / 10) * 10)
         north_high = int(math.floor(maxy / 10) * 10)
-        ys.update((y, "S") for y in range(south_low, 1, 10))
+        south_origins = list(range(south_low, 1, 10))
+        if not south_origins:
+            # A small AOI just south of the equator belongs to the 00S granule.
+            south_origins = [0]
+        ys.update((y, "S") for y in south_origins)
         ys.update((y, "N") for y in range(0, north_high + 1, 10))
     else:
         hemisphere = "S" if miny < 0 else "N"
