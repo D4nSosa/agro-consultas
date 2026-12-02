@@ -1879,13 +1879,12 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 "license": None,
                 "areaHectares": area_ha,
                 "isPoint": is_point,
-                "allWeather": True,
                 "cloudIndependent": True,
                 "source": "Copernicus Sentinel-1 GRD / AWS Earth Search STAC",
                 "sourceUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-1-grd",
                 "stats": stats,
                 "processingDiagnostics": {"elapsedMs": total_ms, "sceneProcessingMs": processing_ms, "sceneAttempts": scene_index, "sceneAttemptLimit": max_scene_attempts, "executionMode": "bounded-synchronous"},
-                "pixelQuality": {"vvValidSamples": stats.get("vvSampleCount", 0), "vhValidSamples": stats.get("vhSampleCount", 0), "pairedSampleCount": stats.get("sampleCount", 0), "noiseRemovalApplied": stats.get("noiseRemovalApplied", False)},
+                "pixelQuality": {"vvValidSamples": stats.get("vvSampleCount", 0), "vhValidSamples": stats.get("vhSampleCount", 0), "pairedSampleCount": None, "noiseRemovalApplied": stats.get("noiseRemovalApplied", False)},
                 "interpretation": {
                     "status": "NOT_INFERRED",
                     "message": "La calibración sigma0 elipsoidal describe retrodispersión radar calibrada; no habilita por sí sola inferencias de humedad del suelo, biomasa, especie, sanidad ni estructura forestal."
