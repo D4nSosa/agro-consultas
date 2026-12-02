@@ -140,7 +140,13 @@ def _is_allowed_sentinel1_https(parsed):
         host in ("s3.amazonaws.com", "s3.eu-central-1.amazonaws.com")
         and parsed.path.startswith("/sentinel-s1-l1c/")
     )
-    return parsed.scheme == "https" and (virtual_host or path_style)
+    return (
+        parsed.scheme == "https"
+        and (virtual_host or path_style)
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.port in (None, 443)
+    )
 
 
 def _fetch_annotation(href, region="eu-central-1"):
