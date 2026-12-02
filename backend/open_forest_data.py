@@ -61,18 +61,6 @@ def _remote_raster(url: str):
     return env, dataset
 
 
-def _row_pixel_area_ha(transform, row: int) -> float:
-    """Geodesic area of one EPSG:4326 pixel at this raster row."""
-    from pyproj import Geod
-    geod = Geod(ellps="WGS84")
-    x0, y0 = transform * (0, row)
-    x1, y1 = transform * (1, row)
-    _, y2 = transform * (0, row + 1)
-    area, _ = geod.polygon_area_perimeter(
-        [x0, x1, x1, x0], [y0, y0, y2, y2]
-    )
-    return abs(area) / 10000.0
-
 def _valid_data_mask(band, nodata=None):
     """Mask nodata sentinels and non-finite values even if GDAL omitted the mask."""
     import numpy as np
@@ -301,7 +289,7 @@ def _read_hansen_layer(geometry, layer: str):
                     overlap = pixel.intersection(aoi_raster)
                     if overlap.is_empty:
                         continue
-                    overlap_area_m2, _ = __import__("pyproj").Geod(ellps="WGS84").geometry_area_perimeter(overlap)
+                    overlap_area_m2, _ = geod.geometry_area_perimeter(overlap)
                     overlap_area_ha = abs(overlap_area_m2) / 10000.0
                     if overlap_area_ha <= 0:
                         continue
@@ -412,7 +400,7 @@ def hansen_analyze(req: ForestLotRequest):
         "tiles_expected": max(canopy["tiles_expected"], loss["tiles_expected"]),
         "tiles_skipped": max(canopy["tiles_skipped"], loss["tiles_skipped"]),
         "partial_coverage": canopy["partial_coverage"] or loss["partial_coverage"],
-        "method": "Estadísticas zonales con fracción de área de cada píxel intersectada por el polígono.",
+        "method": "Estadísticas zonales con área geodésica de la intersección de cada píxel con el polígono.",
         "limitations": [
             "La pérdida es una perturbación de cobertura arbórea, no una clasificación automática de deforestación.",
             "Puede incluir cosecha de plantaciones, incendios y perturbaciones naturales.",
