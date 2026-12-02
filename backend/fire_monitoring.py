@@ -346,9 +346,19 @@ def _fire_weather_indicator(temp_max, humidity_min, wind_max, precipitation):
     }
     available = sum(value is not None for value in (temp_max, humidity_min, wind_max, precipitation))
     if available == 0:
-        return {"score": None, "riskLabel": "No evaluable", "riskClass": "no-evaluable",
+        return {"score": None, "partialScore": None, "riskLabel": "No evaluable", "riskClass": "no-evaluable",
                 "conditions": checks, "availableConditions": 0, "requiredConditions": 4}
     score = sum(25 for active in checks.values() if active)
+    if available < 4:
+        return {
+            "score": None,
+            "partialScore": score,
+            "riskLabel": "Datos parciales",
+            "riskClass": "datos-parciales",
+            "conditions": checks,
+            "availableConditions": available,
+            "requiredConditions": 4,
+        }
     if score >= 75:
         label, risk_class = "Muy alto", "muy-alto"
     elif score >= 50:
