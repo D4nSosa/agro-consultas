@@ -37,6 +37,23 @@ def test_historical_endpoint_requires_server_side_firms_key(monkeypatch):
     assert "FIRMS_MAP_KEY" in response.json()["detail"]
 
 
+def test_historical_endpoint_rejects_invalid_geometry_without_repair(monkeypatch):
+    monkeypatch.setenv("FIRMS_MAP_KEY", "test-key")
+    bowtie = {
+        "type": "Polygon",
+        "coordinates": [[
+            [-56.1, -27.1], [-56.0, -27.0], [-56.1, -27.0],
+            [-56.0, -27.1], [-56.1, -27.1],
+        ]],
+    }
+    response = client.post(
+        "/api/fires/history",
+        json={"geometry": bowtie, "from": "2026-01-01", "to": "2026-01-02"},
+    )
+    assert response.status_code == 400
+    assert "no se modificó automáticamente" in response.json()["detail"]
+
+
 def test_historical_endpoint_rejects_periods_over_31_days(monkeypatch):
     monkeypatch.setenv("FIRMS_MAP_KEY", "test-key")
     response = client.post(
