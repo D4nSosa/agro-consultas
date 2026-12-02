@@ -136,8 +136,15 @@ export function detectChanges(analysisA, analysisB, geometry) {
       const roiPixelCounts = [analysisA.stats?.roiPixelCount, analysisB.stats?.roiPixelCount]
         .filter(value => Number.isFinite(value) && value > 0);
       const roiPixelCount = roiPixelCounts.length ? Math.max(...roiPixelCounts) : null;
-      const validPairCoveragePercent = roiPixelCount
-        ? Math.min(100, Math.round((totalPoints / roiPixelCount) * 1000) / 10)
+      const sceneCoverages = [
+        analysisA.stats?.aoiCoveragePercent,
+        analysisB.stats?.aoiCoveragePercent
+      ];
+      const sceneCoveragePercent = sceneCoverages.every(value =>
+        Number.isFinite(value) && value >= 0 && value <= 100
+      ) ? Math.min(...sceneCoverages) : null;
+      const validPairCoveragePercent = roiPixelCount && sceneCoveragePercent !== null
+        ? Math.min(100, Math.round((sceneCoveragePercent * totalPoints / roiPixelCount) * 10) / 10)
         : null;
       const observedAreaHa = validPairCoveragePercent !== null
         ? Math.round(totalAreaHa * validPairCoveragePercent) / 100
@@ -170,6 +177,7 @@ export function detectChanges(analysisA, analysisB, geometry) {
         unobservedAreaHa,
         validPairPixels: totalPoints,
         roiPixelCount,
+        sceneCoveragePercent,
         validPairCoveragePercent,
         pixelChangeThreshold: 0.15,
         pixelChangeThresholdUnit: 'NDVI',
@@ -187,6 +195,7 @@ export function detectChanges(analysisA, analysisB, geometry) {
         limitations: [
           'Factores atmosféricos y ángulo solar influyen en la reflectancia.',
           'Los porcentajes se calculan sobre píxeles válidos pareados, no sobre píxeles sin observación.',
+          'La cobertura pareada combina las huellas STAC con la proporción de píxeles válidos; sin ambas huellas no se informa superficie observada.',
           'Las hectáreas se limitan al área observada según la proporción de píxeles pareados válidos; el resto del lote se informa como no observado.',
           'El umbral de ±0,15 NDVI es operativo y descriptivo; no es significancia estadística ni está calibrado para una especie o región.',
           'Requiere validación agronómica o forestal de terreno.'
