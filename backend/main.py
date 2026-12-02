@@ -1859,6 +1859,7 @@ def calculate_change_detection(req: ChangeDetectionRequest):
             "classification": "INSUFFICIENT_OBSERVATIONS",
             "primaryMessage": "OBSERVACIONES INSUFICIENTES",
             "description": "Se requieren escenas satelitales válidas con matrices de píxeles procesables para ambas fechas comparadas.",
+            "attempts": attempts,
             "breakdown": {
                 "decrease": {"hectares": "N/D", "percent": "N/D"},
                 "stable": {"hectares": "N/D", "percent": "N/D"},
