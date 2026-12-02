@@ -63,7 +63,16 @@ export function detectChanges(analysisA, analysisB, geometry) {
   }
 
   const areaInfo = calculateArea(geometry);
-  const totalAreaHa = areaInfo.hectares || 0;
+  const isPoint = Boolean(areaInfo.isPoint);
+  const backendAreas = [analysisA.stats?.aoiAreaHa, analysisB.stats?.aoiAreaHa]
+    .filter(value => Number.isFinite(value) && value >= 0);
+  const geodesicAreaConsistent = backendAreas.length === 2 &&
+    Math.abs(backendAreas[0] - backendAreas[1]) <= Math.max(0.01, backendAreas[0] * 0.001);
+  const totalAreaHa = isPoint
+    ? 0
+    : geodesicAreaConsistent
+      ? Math.round(((backendAreas[0] + backendAreas[1]) / 2) * 10000) / 10000
+      : null;
 
   // Una escena identificada no equivale a una observación NDVI procesada.
   if (!hasObsA || !hasObsB) {
@@ -167,7 +176,7 @@ export function detectChanges(analysisA, analysisB, geometry) {
       const validPairCoveragePercent = roiPixelCount && sceneCoveragePercent !== null
         ? Math.min(100, Math.round((sceneCoveragePercent * totalPoints / roiPixelCount) * 10) / 10)
         : null;
-      const observedAreaHa = validPairCoveragePercent !== null
+      const observedAreaHa = validPairCoveragePercent !== null && Number.isFinite(totalAreaHa)
         ? Math.round(totalAreaHa * validPairCoveragePercent) / 100
         : null;
       const unobservedAreaHa = observedAreaHa !== null
@@ -203,7 +212,9 @@ export function detectChanges(analysisA, analysisB, geometry) {
         pixelChangeThreshold: 0.15,
         pixelChangeThresholdUnit: 'NDVI',
         pixelChangeThresholdStatus: 'UMBRAL_OPERATIVO_NO_VALIDADO',
-        areaMethod: 'Prorrateo por proporción de píxeles válidos pareados respecto del ROI; la superficie sin observación no se extrapola.',
+        areaMethod: totalAreaHa !== null
+          ? 'Área geodésica WGS84 del AOI, limitada por cobertura de huella y píxeles válidos pareados.'
+          : 'Área geodésica no disponible o inconsistente entre escenas; no se informan hectáreas.',
         classification: classification,
         primaryMessage: primaryMessage,
         description: detailedDescription,
