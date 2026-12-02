@@ -690,6 +690,9 @@ def test_change_detection_limits_hectares_to_valid_paired_pixel_coverage(monkeyp
     assert result["validPairPixels"] == 3
     assert result["roiPixelCount"] == 4
     assert result["validPairCoveragePercent"] == 75.0
+    assert result["pixelChangeThreshold"] == 0.15
+    assert result["pixelChangeThresholdStatus"] == "UMBRAL_OPERATIVO_NO_VALIDADO"
+    assert "SIGNIFICATIVA" not in result["classification"]
     assert result["observedAreaHa"] < result["totalAreaHa"]
     assert result["unobservedAreaHa"] > 0
     class_area = sum(
