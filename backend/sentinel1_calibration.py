@@ -130,15 +130,30 @@ def _noise_values(grid, q_line, q_pixel):
     return noise
 
 
+def _is_allowed_sentinel1_https(parsed):
+    host = (parsed.hostname or "").lower()
+    virtual_host = (
+        host == "sentinel-s1-l1c.s3.amazonaws.com"
+        or host == "sentinel-s1-l1c.s3.eu-central-1.amazonaws.com"
+    )
+    path_style = (
+        host in ("s3.amazonaws.com", "s3.eu-central-1.amazonaws.com")
+        and parsed.path.startswith("/sentinel-s1-l1c/")
+    )
+    return parsed.scheme == "https" and (virtual_host or path_style)
+
+
 def _fetch_annotation(href, region="eu-central-1"):
     parsed = urlparse(str(href or ""))
     if parsed.scheme == "s3":
+        if parsed.netloc != "sentinel-s1-l1c":
+            raise ValueError("La anotación S3 no pertenece al bucket Sentinel-1 autorizado.")
         key = parsed.path.lstrip("/")
         url = f"https://{parsed.netloc}.s3.{region}.amazonaws.com/{key}"
         request = urllib.request.Request(
             url, headers={"User-Agent": "Agro-Consultas/1.0", "x-amz-request-payer": "requester"}
         )
-    elif parsed.scheme == "https" and parsed.netloc:
+    elif _is_allowed_sentinel1_https(parsed):
         request = urllib.request.Request(href, headers={"User-Agent": "Agro-Consultas/1.0"})
     else:
         raise ValueError("La anotación debe usar HTTPS o S3; se rechazan HTTP y rutas locales.")
@@ -153,9 +168,9 @@ def _fetch_annotation(href, region="eu-central-1"):
 
 def _raster_path(href):
     parsed = urlparse(str(href or ""))
-    if parsed.scheme == "s3" and parsed.netloc:
+    if parsed.scheme == "s3" and parsed.netloc == "sentinel-s1-l1c":
         return f"/vsis3/{parsed.netloc}{parsed.path}"
-    if parsed.scheme == "https" and parsed.netloc:
+    if _is_allowed_sentinel1_https(parsed):
         return href
     raise ValueError("El asset Sentinel-1 debe usar HTTPS o S3; se rechazan HTTP y rutas locales.")
 
