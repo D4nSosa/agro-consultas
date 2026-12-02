@@ -565,6 +565,16 @@ def _copernicus_dem_asset_url(href: str) -> str:
     raise ValueError("El catálogo DEM devolvió un asset fuera del bucket público autorizado.")
 
 
+def _terrain_projected_crs(lon: float, lat: float) -> str:
+    """Choose a valid metric CRS for UTM and polar AOIs."""
+    if lat >= 84:
+        return "EPSG:3413"
+    if lat <= -80:
+        return "EPSG:3031"
+    zone = min(60, max(1, int((lon + 180) // 6) + 1))
+    return f"EPSG:{32600 if lat >= 0 else 32700 + zone}"
+
+
 def _slope_aspect_from_elevation(elevation, resolution_m: float):
     """Derive slope and downhill aspect using raster row/column axis directions."""
     import numpy as np
@@ -680,9 +690,7 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                     "message": "Las teselas no contienen píxeles dentro del polígono."
                 }
             lon, lat = geom.centroid.x, geom.centroid.y
-            zone = int((lon + 180) // 6) + 1
-            epsg = (32600 if lat >= 0 else 32700) + zone
-            target_crs = f"EPSG:{epsg}"
+            target_crs = _terrain_projected_crs(lon, lat)
             from pyproj import Transformer
             from shapely.ops import transform as transform_shape
             transformer = Transformer.from_crs("EPSG:4326", target_crs, always_xy=True)
