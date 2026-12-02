@@ -237,3 +237,24 @@ def test_gaez_rejects_self_intersecting_geometry_without_silent_repair():
     })
     assert response.status_code == 422
     assert "no se modificó automáticamente" in response.json()["detail"]
+
+def test_gaez_raster_urls_only_use_validated_catalog_path_segments():
+    import pytest
+    from fastapi import HTTPException
+
+    valid = territorial._gaez_raster_url({
+        "MAPSET_CODE": "RES05-SIX",
+        "FILE_NAME": "maize",
+    })
+    assert valid == territorial.GAEZ_BASE_URL + "/RES05-SIX/maize.tif"
+
+    for record in (
+        {"MAPSET_CODE": "../private", "FILE_NAME": "maize"},
+        {"MAPSET_CODE": "RES05-SIX", "FILE_NAME": "../../private.tif"},
+        {"MAPSET_CODE": "RES05/SIX", "FILE_NAME": "maize"},
+        {"MAPSET_CODE": "RES05-SIX", "FILE_NAME": "folder/maize"},
+    ):
+        with pytest.raises(HTTPException) as exc:
+            territorial._gaez_raster_url(record)
+        assert exc.value.status_code == 502
+
