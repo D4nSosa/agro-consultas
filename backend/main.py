@@ -1589,18 +1589,29 @@ def calculate_change_detection(req: ChangeDetectionRequest):
 
                 delta_ndvi = round(meanB - meanA, 4)
 
-                if dec_pct > 30.0 or delta_ndvi <= -0.15:
-                    classification = "DISMINUCION_SIGNIFICATIVA"
-                    msg = f"Disminución significativa del índice de vegetación detectada (ΔNDVI: {delta_ndvi})."
-                    desc = f"Se observa una disminución del NDVI en {dec_ha} ha ({dec_pct}% del lote). Puede responder a cambios de cobertura, manejo, estacionalidad u otros factores; requiere verificación de campo."
-                elif inc_pct > 30.0 or delta_ndvi >= 0.15:
-                    classification = "AUMENTO_SIGNIFICATIVO"
-                    msg = f"Aumento significativo del índice de vegetación detectado (ΔNDVI: +{delta_ndvi})."
-                    desc = f"Se observa un incremento de la respuesta NDVI en {inc_ha} ha ({inc_pct}% del lote)."
+                if delta_ndvi < 0:
+                    classification = "DISMINUCION_DEL_NDVI_MEDIO"
+                    msg = f"Disminución del NDVI medio entre ambas observaciones (ΔNDVI: {delta_ndvi})."
+                    desc = (
+                        f"La media espectral disminuyó. En los píxeles válidos pareados, "
+                        f"{dec_pct}% quedó por debajo del umbral operativo de -0,15, "
+                        f"{st_pct}% dentro de ±0,15 y {inc_pct}% por encima de +0,15."
+                    )
+                elif delta_ndvi > 0:
+                    classification = "AUMENTO_DEL_NDVI_MEDIO"
+                    msg = f"Aumento del NDVI medio entre ambas observaciones (ΔNDVI: +{delta_ndvi})."
+                    desc = (
+                        f"La media espectral aumentó. En los píxeles válidos pareados, "
+                        f"{inc_pct}% quedó por encima del umbral operativo de +0,15, "
+                        f"{st_pct}% dentro de ±0,15 y {dec_pct}% por debajo de -0,15."
+                    )
                 else:
-                    classification = "ESTABLE"
-                    msg = f"Cobertura vegetativa estable entre ambas observaciones (ΔNDVI: {delta_ndvi})."
-                    desc = f"El {st_pct}% de la superficie del lote ({st_ha} ha) permanece dentro del umbral de variación NDVI de ±0,15 utilizado por este análisis."
+                    classification = "SIN_VARIACION_EN_NDVI_MEDIO"
+                    msg = f"Sin variación en el NDVI medio redondeado entre ambas observaciones (ΔNDVI: {delta_ndvi})."
+                    desc = (
+                        "La media espectral coincide al redondeo informado; la distribución "
+                        "de diferencias por píxel puede presentar aumentos y disminuciones."
+                    )
 
                 return {
                     "period": {"dateA": ndvi_resA.get("date", dA), "dateB": ndvi_resB.get("date", dB)},
@@ -1620,6 +1631,9 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                     "isPoint": is_point,
                     "status": "REAL",
                     "spatialComparisonAvailable": True,
+                    "pixelChangeThreshold": 0.15,
+                    "pixelChangeThresholdUnit": "NDVI",
+                    "pixelChangeThresholdStatus": "UMBRAL_OPERATIVO_NO_VALIDADO",
                     "classification": classification,
                     "primaryMessage": msg,
                     "description": desc,
@@ -1643,6 +1657,7 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                         (ndvi_resA.get("limitations") or []) + (ndvi_resB.get("limitations") or []) + [
                             "Los porcentajes de cambio se calculan sobre píxeles válidos pareados, no sobre píxeles sin observación.",
                             "Las hectáreas por clase se limitan al área observada según la proporción de píxeles pareados válidos; el resto del lote se informa como no observado.",
+                            "El umbral de ±0,15 NDVI agrupa diferencias por píxel con fines descriptivos; no es un umbral de significancia estadística ni está calibrado para una especie o región.",
                         ]
                     )),
                     "products": {
@@ -1655,18 +1670,18 @@ def calculate_change_detection(req: ChangeDetectionRequest):
             if meanA is not None and meanB is not None:
                 delta_ndvi = round(meanB - meanA, 4)
 
-                if delta_ndvi <= -0.15:
-                    classification = "DISMINUCION_SIGNIFICATIVA"
-                    msg = f"Disminución del índice de vegetación medio (ΔNDVI: {delta_ndvi})."
-                    desc = "Se observa una reducción del NDVI medio entre ambas fechas; no equivale por sí sola a pérdida de biomasa o deterioro sanitario."
-                elif delta_ndvi >= 0.15:
-                    classification = "AUMENTO_SIGNIFICATIVO"
-                    msg = f"Aumento del índice de vegetación medio (ΔNDVI: +{delta_ndvi})."
-                    desc = "Se observa un incremento del NDVI medio entre ambas fechas; no equivale por sí solo a aumento de biomasa."
+                if delta_ndvi < 0:
+                    classification = "DISMINUCION_DEL_NDVI_MEDIO"
+                    msg = f"Disminución del NDVI medio entre ambas fechas (ΔNDVI: {delta_ndvi})."
+                    desc = "La media espectral disminuyó; el cambio no equivale por sí solo a pérdida de biomasa o deterioro sanitario."
+                elif delta_ndvi > 0:
+                    classification = "AUMENTO_DEL_NDVI_MEDIO"
+                    msg = f"Aumento del NDVI medio entre ambas fechas (ΔNDVI: +{delta_ndvi})."
+                    desc = "La media espectral aumentó; el cambio no equivale por sí solo a aumento de biomasa."
                 else:
-                    classification = "ESTABLE"
-                    msg = f"Respuesta espectral media estable entre ambas observaciones (ΔNDVI: {delta_ndvi})."
-                    desc = "La variación del NDVI medio se mantiene dentro del umbral de ±0,15 utilizado."
+                    classification = "SIN_VARIACION_EN_NDVI_MEDIO"
+                    msg = f"Sin variación en el NDVI medio redondeado entre ambas fechas (ΔNDVI: {delta_ndvi})."
+                    desc = "Las medias espectrales coinciden al redondeo informado; no implica estabilidad de cada píxel."
 
                 return {
                     "period": {"dateA": ndvi_resA.get("date", dA), "dateB": ndvi_resB.get("date", dB)},
