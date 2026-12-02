@@ -371,3 +371,26 @@ def test_engine_capabilities_report_photogrammetry_as_unconfigured_without_worke
     assert capability["requiresPersistentStorage"] is True
     assert capability["runsInsideVercelFunction"] is False
     assert capability["nodeOdmTokenConfigured"] is False
+
+
+
+def test_terrain_aspect_points_downhill_for_east_rising_plane():
+    import numpy as np
+    from backend.processing_engine import _slope_aspect_from_elevation
+
+    elevation = np.tile(np.arange(5, dtype=float) * 30.0, (5, 1))
+    slope, aspect = _slope_aspect_from_elevation(elevation, 30.0)
+
+    assert np.allclose(slope[1:-1, 1:-1], 45.0)
+    assert np.allclose(aspect[1:-1, 1:-1], 270.0)
+
+
+def test_terrain_aspect_points_downhill_for_north_rising_plane():
+    import numpy as np
+    from backend.processing_engine import _slope_aspect_from_elevation
+
+    elevation = np.tile((np.arange(5, dtype=float)[::-1] * 30.0)[:, None], (1, 5))
+    slope, aspect = _slope_aspect_from_elevation(elevation, 30.0)
+
+    assert np.allclose(slope[1:-1, 1:-1], 45.0)
+    assert np.allclose(aspect[1:-1, 1:-1], 180.0)
