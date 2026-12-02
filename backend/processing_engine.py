@@ -743,6 +743,23 @@ def analyze_terrain(request: TerrainAnalysisRequest):
             if aspect_values.size:
                 direction_indices = np.floor((aspect_values + 22.5) / 45.0).astype("int64") % 8
                 direction_counts = np.bincount(direction_indices, minlength=8)
+            tiles_expected = len(features)
+            tiles_read = len(datasets)
+            tiles_skipped = max(0, tiles_expected - tiles_read)
+            partial_coverage = bool(has_more or tiles_skipped)
+            terrain_limitations = [
+                "Copernicus GLO-30 es un modelo digital de superficie (DSM): las alturas incluyen vegetación y construcciones; no es un modelo de terreno desnudo.",
+                "La pendiente y orientación se derivan de una grilla de 30 m y no sirven para diseño de drenajes, caminos o movimiento de suelo de precisión.",
+                "La cobertura GLO-30 tiene algunas teselas no publicadas; si el catálogo no cubre el lote, el resultado se informa como no disponible.",
+            ]
+            if tiles_skipped:
+                terrain_limitations.append(
+                    "No todas las teselas devueltas por el catálogo se pudieron abrir; la cobertura del mosaico puede ser parcial."
+                )
+            if has_more:
+                terrain_limitations.append(
+                    "El catálogo indicó más teselas que el límite de paginación; el análisis no incluye todas las teselas disponibles."
+                )
             aspect_histogram = [
                 {
                     "direction": label,
@@ -794,15 +811,14 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                     ),
                 },
                 "catalog": {
-                    "tiles_read": len(datasets),
+                    "tiles_expected": tiles_expected,
+                    "tiles_read": tiles_read,
+                    "tiles_skipped": tiles_skipped,
                     "pages_read": pages,
                     "has_more_tiles": has_more,
+                    "partial_coverage": partial_coverage,
                 },
-                "limitations": [
-                    "Copernicus GLO-30 es un modelo digital de superficie (DSM): las alturas incluyen vegetación y construcciones; no es un modelo de terreno desnudo.",
-                    "La pendiente y orientación se derivan de una grilla de 30 m y no sirven para diseño de drenajes, caminos o movimiento de suelo de precisión.",
-                    "La cobertura GLO-30 tiene algunas teselas no publicadas; si el catálogo no cubre el lote, el resultado se informa como no disponible.",
-                ],
+                "limitations": terrain_limitations,
             }
         finally:
             for dataset in datasets:
