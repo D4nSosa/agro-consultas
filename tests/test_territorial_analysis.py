@@ -107,7 +107,7 @@ def test_gaez_analysis_returns_a_map_overlay_for_the_selected_lot(monkeypatch):
     class FakeDataset:
         crs = CRS.from_epsg(4326)
         res = (0.01, 0.01)
-        nodata = -9999
+        nodata = 255
 
         def __enter__(self):
             return self
@@ -119,10 +119,12 @@ def test_gaez_analysis_returns_a_map_overlay_for_the_selected_lot(monkeypatch):
     # GeoTIFF source is UInt8 with masked pixels. Filling NaN before casting
     # raises: "Cannot convert fill_value nan to dtype uint8".
     raster = np.ma.array(
-        [[1, 2], [3, 4]],
+        [[1, 255], [3, 4]],
         mask=[[False, False], [False, True]],
         dtype=np.uint8,
     )
+    # The dataset also declares a finite NoData sentinel; preview masking must
+    # honor it even if the source mask does not mark that cell.
     transform = Affine(0.01, 0, -60.0, 0, -0.01, -29.9)
     mask_options = {}
     def fake_mask(*_args, **kwargs):
@@ -150,6 +152,12 @@ def test_gaez_analysis_returns_a_map_overlay_for_the_selected_lot(monkeypatch):
     assert payload["license"].startswith("CC-BY-4.0")
     assert mask_options["all_touched"] is True
     assert "5 minutos de arco" in payload["spatial_resolution"]
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    preview_bytes = base64.b64decode(payload["map_overlay"]["image_data_url"].split(",", 1)[1])
+    preview = Image.open(BytesIO(preview_bytes)).convert("RGBA")
+    assert preview.getpixel((1, 0))[3] == 0
 
 
 def test_gaez_nodata_is_not_reported_as_zero_suitability(monkeypatch):
