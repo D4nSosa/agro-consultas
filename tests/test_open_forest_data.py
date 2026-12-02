@@ -199,7 +199,7 @@ def test_forest_raster_window_limits_bound_cumulative_hansen_tiles():
     import pytest
 
     window = SimpleNamespace(width=300, height=1000)
-    assert forest._validate_raster_window_size(window) == 1_000_000
+    assert forest._validate_raster_window_size(window) == 300_000
     with pytest.raises(HTTPException) as exc:
         forest._validate_raster_window_size(window, total_pixels=250_001)
     assert exc.value.status_code == 413
