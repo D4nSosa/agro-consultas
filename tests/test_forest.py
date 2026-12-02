@@ -920,4 +920,4 @@ def test_spectral_validity_mask_rejects_non_positive_calibrated_reflectance():
     }
     valid = _common_valid_reflectance_mask(base_mask, quality_clear, arrays)
     assert valid.tolist() == [[True, False, False, False]]
-\n
+
