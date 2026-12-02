@@ -719,3 +719,15 @@ def test_stac_endpoint_rejects_invalid_dates_and_cloud_cover():
             json={"geometry": SAMPLE_POLYGON_GEOMETRY, **extra},
         )
         assert response.status_code == 422
+
+
+
+def test_area_calculation_does_not_silently_fallback_to_approximation(monkeypatch):
+    import pyproj
+
+    def unavailable_geod(*_args, **_kwargs):
+        raise RuntimeError("simulated geodesic failure")
+
+    monkeypatch.setattr(pyproj, "Geod", unavailable_geod)
+    with pytest.raises(ValueError, match="área geodésica WGS84"):
+        calculate_shapely_area(shape(SAMPLE_POLYGON_GEOMETRY))
