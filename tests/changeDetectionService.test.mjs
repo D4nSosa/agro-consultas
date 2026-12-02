@@ -25,6 +25,7 @@ function observation(productId, matrix, extra = {}) {
       transform: [10, 0, 500000, 0, -10, 7000000],
       roiPixelCount: 4,
       aoiCoveragePercent: 100,
+      aoiAreaHa: 3000,
       sampleCount: 3,
       ...extra
     }
