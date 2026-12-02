@@ -764,10 +764,14 @@ def historical_fires(payload: dict):
         raise HTTPException(status_code=400, detail="Seleccioná un lote Polygon o MultiPolygon para consultar el histórico.")
     try:
         geometry = shape(geometry_data)
-        if geometry.is_empty or not geometry.is_valid:
-            geometry = geometry.buffer(0)
-        if geometry.is_empty or not geometry.is_valid:
-            raise ValueError("Geometría no válida.")
+        if geometry.is_empty:
+            raise ValueError("La geometría está vacía.")
+        if not geometry.is_valid:
+            from shapely.validation import explain_validity
+            raise ValueError("Geometría inválida; no se modificó automáticamente: " + explain_validity(geometry))
+        west, south, east, north = geometry.bounds
+        if not all(-180 <= value <= 180 for value in (west, east)) or not all(-90 <= value <= 90 for value in (south, north)):
+            raise ValueError("Las coordenadas deben estar en WGS84 (EPSG:4326).")
         start_date = datetime.date.fromisoformat(str(payload.get("from", "")))
         end_date = datetime.date.fromisoformat(str(payload.get("to", "")))
     except Exception as exc:
