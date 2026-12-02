@@ -199,6 +199,7 @@ def _read_hansen_layer(geometry, layer: str):
     loss_pixels = 0
     successful_tiles = 0
     skipped_tiles = 0
+    expected_tiles = 0
     origins = _hansen_tile_origins(geometry.bounds)
     if len(origins) > 25:
         raise HTTPException(status_code=413, detail="El polígono cruza demasiadas teselas Hansen. Dividí el área para analizarla.")
@@ -208,6 +209,7 @@ def _read_hansen_layer(geometry, layer: str):
         if part.is_empty or part.area <= 0:
             # Evita procesar tiles que solo tocan el borde del polígono sin área real.
             continue
+        expected_tiles += 1
         lat_code = _hansen_tile_code(y, "lat", hemisphere)
         lon_code = _hansen_tile_code(x, "lon")
         filename = f"Hansen_{HANSEN_VERSION}_{layer}_{lat_code}_{lon_code}.tif"
@@ -216,6 +218,7 @@ def _read_hansen_layer(geometry, layer: str):
         try:
             env, dataset = _remote_raster(url)
             if dataset.crs is None:
+                skipped_tiles += 1
                 continue
             projected = mapping(part)
             if dataset.crs.to_string() != "EPSG:4326":
@@ -295,7 +298,7 @@ def _read_hansen_layer(geometry, layer: str):
         "valid_pixels": valid_pixels,
         "loss_pixels": loss_pixels,
         "tiles_read": successful_tiles,
-        "tiles_expected": len(origins),
+        "tiles_expected": expected_tiles,
         "tiles_skipped": skipped_tiles,
         "partial_coverage": skipped_tiles > 0,
     }
