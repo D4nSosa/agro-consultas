@@ -89,6 +89,23 @@ def _valid_data_mask(band, nodata=None):
     return valid
 
 
+def _hansen_valid_mask(values, geometry_mask, datamask_values, layer: str):
+    """Keep mapped land cells and preserve lossyear=0 as a valid no-loss value."""
+    import numpy as np
+
+    raw = np.asarray(values)
+    valid = (~np.asarray(geometry_mask, dtype=bool)) & (np.asarray(datamask_values) == 1)
+    valid &= np.isfinite(raw)
+    if layer == "treecover2000":
+        valid &= (raw >= 0) & (raw <= 100)
+    elif layer == "lossyear":
+        # 0 means no loss; 1..25 encode 2001..2025. 255/other codes are invalid.
+        valid &= (raw >= 0) & (raw <= 25)
+    else:
+        raise ValueError(f"Capa Hansen no admitida: {layer}")
+    return valid
+
+
 def _class_area_stats(values, mask, transform, classes, geometry=None, crs="EPSG:4326"):
     """Zonal class areas weighted by the fraction of each pixel inside the AOI.
 
@@ -191,7 +208,7 @@ def _hansen_tile_bbox(x: int, y: int, hemisphere: str):
 
 def _read_hansen_layer(geometry, layer: str):
     import numpy as np
-    from rasterio.mask import mask as raster_mask
+    from rasterio.mask import raster_geometry_mask
 
     loss_by_year: dict[int, dict[str, float]] = {}
     canopy_values = []
@@ -214,7 +231,7 @@ def _read_hansen_layer(geometry, layer: str):
         lon_code = _hansen_tile_code(x, "lon")
         filename = f"Hansen_{HANSEN_VERSION}_{layer}_{lat_code}_{lon_code}.tif"
         url = f"{HANSEN_BASE}/{filename}"
-        env = dataset = None
+        env = dataset = mask_env = mask_dataset = None
         try:
             env, dataset = _remote_raster(url)
             if dataset.crs is None:
@@ -226,16 +243,35 @@ def _read_hansen_layer(geometry, layer: str):
                 projected = transform_geom("EPSG:4326", dataset.crs, projected)
             from shapely.geometry import shape as make_shape, box as make_box
             aoi_raster = make_shape(projected)
-            data, transform = raster_mask(dataset, [projected], crop=True, filled=False, all_touched=True)
-            band = data[0]
-            valid_mask = _valid_data_mask(band, dataset.nodata)
+
+            # Hansen's datamask distinguishes no-data (0), mapped land (1), and
+            # persistent water (2). It also lets us retain lossyear=0 as "no loss".
+            mask_filename = f"Hansen_{HANSEN_VERSION}_datamask_{lat_code}_{lon_code}.tif"
+            mask_url = f"{HANSEN_BASE}/{mask_filename}"
+            mask_env, mask_dataset = _remote_raster(mask_url)
+            if (
+                mask_dataset.crs != dataset.crs
+                or mask_dataset.width != dataset.width
+                or mask_dataset.height != dataset.height
+                or mask_dataset.transform != dataset.transform
+            ):
+                raise ValueError("La tesela datamask no está alineada con la capa Hansen.")
+
+            geometry_mask, transform, window = raster_geometry_mask(
+                dataset, [projected], crop=True, all_touched=True
+            )
+            raw_values = dataset.read(1, window=window)
+            datamask_values = mask_dataset.read(1, window=window)
+            valid_mask = _hansen_valid_mask(
+                raw_values, geometry_mask, datamask_values, layer
+            )
             if not np.any(valid_mask):
                 skipped_tiles += 1
                 continue
             successful_tiles += 1
             if layer == "treecover2000":
                 for row, col in zip(*np.where(valid_mask)):
-                    value = float(band.data[row, col])
+                    value = float(raw_values[row, col])
                     x0, y0 = transform * (int(col), int(row))
                     x1, y1 = transform * (int(col) + 1, int(row) + 1)
                     pixel = make_box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
@@ -245,7 +281,7 @@ def _read_hansen_layer(geometry, layer: str):
                         valid_pixels += 1
             elif layer == "lossyear":
                 for row, col in zip(*np.where(valid_mask)):
-                    code = int(band.data[row, col])
+                    code = int(raw_values[row, col])
                     x0, y0 = transform * (int(col), int(row))
                     x1, y1 = transform * (int(col) + 1, int(row) + 1)
                     pixel = make_box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
@@ -267,6 +303,10 @@ def _read_hansen_layer(geometry, layer: str):
         finally:
             if dataset is not None:
                 dataset.close()
+            if mask_dataset is not None:
+                mask_dataset.close()
+            if mask_env is not None:
+                mask_env.__exit__(None, None, None)
             if env is not None:
                 env.__exit__(None, None, None)
     if successful_tiles == 0:
