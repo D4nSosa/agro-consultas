@@ -198,3 +198,14 @@ def test_sentinel1_assets_are_restricted_to_the_authorized_public_bucket():
         _raster_path("https://example.test/measurement.tif")
     with pytest.raises(ValueError, match="bucket Sentinel-1 autorizado"):
         _fetch_annotation("s3://unrelated-bucket/annotation.xml")
+
+    rejected = [
+        "https://user@sentinel-s1-l1c.s3.eu-central-1.amazonaws.com/path/measurement.tif",
+        "https://user:secret@sentinel-s1-l1c.s3.eu-central-1.amazonaws.com/path/measurement.tif",
+        "https://sentinel-s1-l1c.s3.eu-central-1.amazonaws.com:8443/path/measurement.tif",
+    ]
+    for href in rejected:
+        with pytest.raises(ValueError, match="HTTPS o S3"):
+            _raster_path(href)
+        with pytest.raises(ValueError, match="HTTPS o S3"):
+            _fetch_annotation(href)
