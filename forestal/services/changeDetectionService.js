@@ -12,10 +12,12 @@ import { calculateArea } from '../utils/geo.js';
 export function detectChanges(analysisA, analysisB, geometry) {
   // Una observación válida exige una escena real y confirmada. El objeto de
   // respuesta vacío de analyzeVegetation no debe confundirse con una escena.
-  const hasObsA = Boolean(analysisA && analysisA.available === true && analysisA.productId && analysisA.productId !== 'NO DISPONIBLE');
-  const hasObsB = Boolean(analysisB && analysisB.available === true && analysisB.productId && analysisB.productId !== 'NO DISPONIBLE');
+  const hasSceneA = Boolean(analysisA?.productId && analysisA.productId !== 'NO DISPONIBLE');
+  const hasSceneB = Boolean(analysisB?.productId && analysisB.productId !== 'NO DISPONIBLE');
+  const hasObsA = Boolean(hasSceneA && analysisA.available === true);
+  const hasObsB = Boolean(hasSceneB && analysisB.available === true);
 
-  if (!hasObsA || !hasObsB) {
+  if (!hasSceneA || !hasSceneB) {
     return {
       success: false,
       status: 'UNAVAILABLE',
@@ -42,6 +44,27 @@ export function detectChanges(analysisA, analysisB, geometry) {
   const areaInfo = calculateArea(geometry);
   const totalAreaHa = areaInfo.hectares || 0;
 
+  // Una escena identificada no equivale a una observación NDVI procesada.
+  if (!hasObsA || !hasObsB) {
+    return {
+      success: true,
+      status: 'SCENE_IDENTIFIED',
+      spatialComparisonAvailable: false,
+      period: { dateA, dateB, productA, productB },
+      deltaNDVI: 'Pendiente de procesamiento ráster',
+      totalAreaHa,
+      classification: 'PENDIENTE_PROCESAMIENTO_RASTER',
+      primaryMessage: 'Escenas identificadas; comparación NDVI todavía no disponible.',
+      description: 'El catálogo confirmó productos satelitales, pero no hay estadísticas NDVI procesadas para ambas fechas.',
+      breakdown: {
+        decrease: { percent: 'N/D', hectares: 'N/D' },
+        stable: { percent: 'N/D', hectares: 'N/D' },
+        increase: { percent: 'N/D', hectares: 'N/D' }
+      },
+      limitations: ['La identificación de una escena STAC no equivale al procesamiento de píxeles NDVI.']
+    };
+  }
+
   // Si ambas observaciones cuentan con estadísticas cuantitativas de NDVI
   if (typeof analysisA.stats?.mean === 'number' && typeof analysisB.stats?.mean === 'number') {
     const meanA = analysisA.stats.mean;
@@ -54,46 +77,44 @@ export function detectChanges(analysisA, analysisB, geometry) {
     const trA = analysisA.stats?.transform;
     const trB = analysisB.stats?.transform;
 
-    const gridMatches = (!crsA || !crsB || crsA === crsB) &&
-                        (!trA || !trB || JSON.stringify(trA) === JSON.stringify(trB));
+    const gridMatches = Boolean(
+      crsA && crsB && crsA === crsB &&
+      Array.isArray(trA) && Array.isArray(trB) &&
+      JSON.stringify(trA) === JSON.stringify(trB)
+    );
+    const matrixA = analysisA.stats?.ndviMatrix;
+    const matrixB = analysisB.stats?.ndviMatrix;
+    const sameMatrixShape = Array.isArray(matrixA) && Array.isArray(matrixB) &&
+      matrixA.length > 0 && matrixA.length === matrixB.length &&
+      matrixA.every((row, index) =>
+        Array.isArray(row) && Array.isArray(matrixB[index]) && row.length === matrixB[index].length
+      );
 
-    if (gridMatches && Array.isArray(analysisA.stats?.ndviMatrix) && Array.isArray(analysisB.stats?.ndviMatrix)) {
-      const flatA = analysisA.stats.ndviMatrix.flat(Infinity);
-      const flatB = analysisB.stats.ndviMatrix.flat(Infinity);
-      if (flatA.length === flatB.length) {
-        for (let i = 0; i < flatA.length; i++) {
-          const vA = flatA[i];
-          const vB = flatB[i];
-          if (vA !== null && vA !== undefined && !isNaN(vA) && vB !== null && vB !== undefined && !isNaN(vB)) {
-            diffs.push(vB - vA);
-          }
-        }
-      }
-    } else if (gridMatches) {
-      const samplesA = analysisA.gridSample || [];
-      const samplesB = analysisB.gridSample || [];
-      const minLen = Math.min(samplesA.length, samplesB.length);
-      for (let i = 0; i < minLen; i++) {
-        const vA = samplesA[i];
-        const vB = samplesB[i];
-        if (vA !== null && vA !== undefined && !isNaN(vA) && vB !== null && vB !== undefined && !isNaN(vB)) {
-          diffs.push(vB - vA);
+    if (gridMatches && sameMatrixShape) {
+      for (let row = 0; row < matrixA.length; row++) {
+        for (let col = 0; col < matrixA[row].length; col++) {
+          const vA = matrixA[row][col];
+          const vB = matrixB[row][col];
+          if (Number.isFinite(vA) && Number.isFinite(vB)) diffs.push(vB - vA);
         }
       }
     }
 
-    let classification = 'ESTABLE';
-    let primaryMessage = 'Sin cambios significativos en el índice de vegetación.';
-    let detailedDescription = `La respuesta espectral se mantiene estable entre ambas fechas (${dateA} y ${dateB}) dentro de los márgenes normales de estacionalidad.`;
-
-    if (deltaNDVI <= -0.15) {
-      classification = 'DISMINUCION_SIGNIFICATIVA';
-      primaryMessage = 'Disminución significativa del índice de vegetación detectada.';
-      detailedDescription = 'Se observa una reducción del vigor vegetativo. Puede deberse a cosecha, raleo o fenología. Se requiere verificación de campo.';
-    } else if (deltaNDVI >= 0.15) {
-      classification = 'AUMENTO_SIGNIFICATIVO';
-      primaryMessage = 'Aumento significativo del índice de vegetación detectado.';
-      detailedDescription = 'Se observa un incremento sustancial en la respuesta del infrarrojo cercano, compatible con crecimiento foliar o regeneración.';
+    let classification;
+    let primaryMessage;
+    let detailedDescription;
+    if (deltaNDVI < 0) {
+      classification = 'DISMINUCION_DEL_NDVI_MEDIO';
+      primaryMessage = 'Disminución del NDVI medio entre ambas observaciones.';
+      detailedDescription = 'La media espectral disminuyó; esto no confirma pérdida de biomasa ni deterioro sanitario.';
+    } else if (deltaNDVI > 0) {
+      classification = 'AUMENTO_DEL_NDVI_MEDIO';
+      primaryMessage = 'Aumento del NDVI medio entre ambas observaciones.';
+      detailedDescription = 'La media espectral aumentó; esto no confirma aumento de biomasa ni regeneración.';
+    } else {
+      classification = 'SIN_VARIACION_EN_NDVI_MEDIO';
+      primaryMessage = 'Sin variación en el NDVI medio al redondeo informado.';
+      detailedDescription = 'Las medias espectrales coinciden al redondeo; no implica estabilidad de cada píxel.';
     }
 
     if (diffs.length > 0) {
@@ -108,23 +129,33 @@ export function detectChanges(analysisA, analysisB, geometry) {
       }
 
       const totalPoints = diffs.length;
-      const decreasePct = Math.round((decreasePoints / totalPoints) * 100);
-      const stablePct = Math.round((stablePoints / totalPoints) * 100);
-      const increasePct = Math.round((increasePoints / totalPoints) * 100);
+      const decreasePct = Math.round((decreasePoints / totalPoints) * 1000) / 10;
+      const stablePct = Math.round((stablePoints / totalPoints) * 1000) / 10;
+      const increasePct = Math.round((increasePoints / totalPoints) * 1000) / 10;
 
-      const decreaseHa = Math.round(((decreasePct / 100) * totalAreaHa) * 10) / 10;
-      const increaseHa = Math.round(((increasePct / 100) * totalAreaHa) * 10) / 10;
-      const stableHa = Math.round((totalAreaHa - decreaseHa - increaseHa) * 10) / 10;
+      const roiPixelCounts = [analysisA.stats?.roiPixelCount, analysisB.stats?.roiPixelCount]
+        .filter(value => Number.isFinite(value) && value > 0);
+      const roiPixelCount = roiPixelCounts.length ? Math.max(...roiPixelCounts) : null;
+      const validPairCoveragePercent = roiPixelCount
+        ? Math.min(100, Math.round((totalPoints / roiPixelCount) * 1000) / 10)
+        : null;
+      const observedAreaHa = validPairCoveragePercent !== null
+        ? Math.round(totalAreaHa * validPairCoveragePercent) / 1000
+        : null;
+      const unobservedAreaHa = observedAreaHa !== null
+        ? Math.round((totalAreaHa - observedAreaHa) * 100) / 100
+        : null;
+      const decreaseHa = observedAreaHa !== null
+        ? Math.round((decreasePct / 100) * observedAreaHa * 100) / 100
+        : null;
+      const increaseHa = observedAreaHa !== null
+        ? Math.round((increasePct / 100) * observedAreaHa * 100) / 100
+        : null;
+      const stableHa = observedAreaHa !== null
+        ? Math.round((observedAreaHa - decreaseHa - increaseHa) * 100) / 100
+        : null;
 
-      if (decreasePct > 30) {
-        classification = 'DISMINUCION_SIGNIFICATIVA';
-        primaryMessage = 'Disminución significativa del índice de vegetación detectada.';
-        detailedDescription = 'Se observa una reducción del vigor vegetativo en sectores del lote. Se requiere verificación de campo.';
-      } else if (increasePct > 30) {
-        classification = 'AUMENTO_SIGNIFICATIVO';
-        primaryMessage = 'Aumento significativo del índice de vegetación detectado.';
-        detailedDescription = 'Se observa un incremento sustancial en la respuesta del infrarrojo cercano en sectores del lote.';
-      }
+      detailedDescription += ' Distribución de píxeles válidos: ' + decreasePct + '% por debajo de -0,15, ' + stablePct + '% dentro de ±0,15 y ' + increasePct + '% por encima de +0,15 NDVI.';
 
       return {
         success: true,
@@ -134,7 +165,16 @@ export function detectChanges(analysisA, analysisB, geometry) {
         deltaNDVI: deltaNDVI,
         ndviA: meanA,
         ndviB: meanB,
-        totalAreaHa: totalAreaHa,
+        totalAreaHa,
+        observedAreaHa,
+        unobservedAreaHa,
+        validPairPixels: totalPoints,
+        roiPixelCount,
+        validPairCoveragePercent,
+        pixelChangeThreshold: 0.15,
+        pixelChangeThresholdUnit: 'NDVI',
+        pixelChangeThresholdStatus: 'UMBRAL_OPERATIVO_NO_VALIDADO',
+        areaMethod: 'Prorrateo por proporción de píxeles válidos pareados respecto del ROI; la superficie sin observación no se extrapola.',
         classification: classification,
         primaryMessage: primaryMessage,
         description: detailedDescription,
@@ -146,6 +186,9 @@ export function detectChanges(analysisA, analysisB, geometry) {
         confidence: 'Población real de muestras de píxeles',
         limitations: [
           'Factores atmosféricos y ángulo solar influyen en la reflectancia.',
+          'Los porcentajes se calculan sobre píxeles válidos pareados, no sobre píxeles sin observación.',
+          'Las hectáreas se limitan al área observada según la proporción de píxeles pareados válidos; el resto del lote se informa como no observado.',
+          'El umbral de ±0,15 NDVI es operativo y descriptivo; no es significancia estadística ni está calibrado para una especie o región.',
           'Requiere validación agronómica o forestal de terreno.'
         ]
       };
