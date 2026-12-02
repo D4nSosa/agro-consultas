@@ -54,6 +54,17 @@ def test_historical_endpoint_rejects_invalid_geometry_without_repair(monkeypatch
     assert "no se modificó automáticamente" in response.json()["detail"]
 
 
+def test_historical_endpoint_rejects_non_object_geometry_cleanly(monkeypatch):
+    monkeypatch.setenv("FIRMS_MAP_KEY", "test-key")
+    for malformed in ("not-geojson", ["Polygon", []]):
+        response = client.post(
+            "/api/fires/history",
+            json={"geometry": malformed, "from": "2026-01-01", "to": "2026-01-02"},
+        )
+        assert response.status_code == 400
+        assert "Polygon o MultiPolygon" in response.json()["detail"]
+
+
 def test_historical_endpoint_rejects_periods_over_31_days(monkeypatch):
     monkeypatch.setenv("FIRMS_MAP_KEY", "test-key")
     response = client.post(
