@@ -600,7 +600,8 @@ def _terrain_preview_data_uri(values, valid_mask, palette):
     low, high = np.nanpercentile(values[valid], [2, 98])
     if high <= low:
         high = low + 1.0
-    scaled = np.clip((values - low) / (high - low), 0.0, 1.0)
+    scaled = np.zeros(values.shape, dtype="float32")
+    scaled[valid] = np.clip((values[valid] - low) / (high - low), 0.0, 1.0)
     stops = np.linspace(0.0, 1.0, len(palette))
     rgba = np.zeros((*values.shape, 4), dtype="uint8")
     for channel in range(3):
