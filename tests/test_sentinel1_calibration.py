@@ -89,3 +89,25 @@ def test_sample_source_coordinates_uses_supported_rasterio_gcp_api():
     assert cols.shape == (1,)
     assert np.allclose(rows, [5.0], atol=1e-5)
     assert np.allclose(cols, [5.0], atol=1e-5)
+
+def test_sentinel1_does_not_claim_paired_samples_from_independent_polarisation_counts(monkeypatch):
+    import backend.sentinel1_calibration as module
+
+    def fake_process(_measurement, _calibration, _noise, _geometry, _region):
+        return {
+            "sigma0_mean_sigma0": 0.1,
+            "sigma0_mean_db": -10.0,
+            "sigma0SampleCount": 100 if _measurement == "vv" else 60,
+            "noiseRemovalApplied": False,
+            "noiseWarning": None,
+        }
+
+    monkeypatch.setattr(module, "_process_polarisation", fake_process)
+    result = module.process_sentinel1_grd(
+        "vv", "vh", "cal-vv", "cal-vh", None, None, object()
+    )
+
+    assert result["vvSampleCount"] == 100
+    assert result["vhSampleCount"] == 60
+    assert result["pairedSampleCount"] is None
+    assert "sampleCount" not in result
