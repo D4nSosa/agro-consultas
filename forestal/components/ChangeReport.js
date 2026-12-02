@@ -177,6 +177,7 @@ export class ChangeReport {
           <p style="font-size: 0.9rem; margin: 8px 0 10px 0; line-height: 1.5;">${this.escapeHtml(changes.description || 'No se pueden calcular variaciones sin datos ráster procesables.')}</p>
           ${changes.spatialComparisonAvailable ? `
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px;font-size:.84rem;">
+            <div><span style="display:block;color:var(--texto-secundario);">Huella mínima de escenas</span><strong>${this.escapeHtml(changes.sceneCoveragePercent ?? 'N/D')}%</strong></div>
             <div><span style="display:block;color:var(--texto-secundario);">Cobertura pareada</span><strong>${this.escapeHtml(changes.validPairCoveragePercent ?? 'N/D')}%</strong></div>
             <div><span style="display:block;color:var(--texto-secundario);">Área observada</span><strong>${this.escapeHtml(changes.observedAreaHa ?? 'N/D')} ha</strong></div>
             <div><span style="display:block;color:var(--texto-secundario);">Área sin observación</span><strong>${this.escapeHtml(changes.unobservedAreaHa ?? 'N/D')} ha</strong></div>
