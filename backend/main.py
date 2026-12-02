@@ -86,6 +86,25 @@ def _get_planetary_computer_sas_token():
     return token
 
 
+MAX_SPECTRAL_WINDOW_PIXELS = 2_000_000
+
+
+def _validate_spectral_window(dataset, geometry, label="ráster"):
+    """Reject oversized remote raster windows before Rasterio reads pixel data."""
+    from rasterio.features import geometry_window
+
+    window = geometry_window(dataset, [geometry])
+    pixels = int(window.width) * int(window.height)
+    if pixels <= 0:
+        raise ValueError(f"La ventana de {label} no contiene píxeles.")
+    if pixels > MAX_SPECTRAL_WINDOW_PIXELS:
+        raise ValueError(
+            f"El AOI requiere {pixels:,} píxeles en {label}; "
+            f"el límite por consulta es {MAX_SPECTRAL_WINDOW_PIXELS:,}."
+        )
+    return pixels
+
+
 def _validate_earth_search_sentinel2_asset(href):
     """Acepta solo COG HTTPS de los buckets públicos oficiales de Earth Search."""
     if not href:
@@ -815,6 +834,7 @@ def _process_cog_raster_ndvi_cropped_impl(
                     "nirOffset": nir_offset
                 }, None
 
+            _validate_spectral_window(src_red, geom_proj, "RED")
             out_red, transform_red = rasterio_mask(
                 src_red, [geom_proj], crop=True, nodata=src_red.nodata
             )
@@ -831,6 +851,7 @@ def _process_cog_raster_ndvi_cropped_impl(
                 transformer_nir = pyproj.Transformer.from_crs('EPSG:4326', src_nir.crs, always_xy=True)
                 geom_proj_nir = _project_roi_geometry(geom_shape, transformer_nir)
 
+            _validate_spectral_window(src_nir, geom_proj_nir, "NIR")
             out_nir_raw, transform_nir = rasterio_mask(
                 src_nir, [geom_proj_nir], crop=True, nodata=src_nir.nodata
             )
@@ -869,6 +890,7 @@ def _process_cog_raster_ndvi_cropped_impl(
                             transformer_scl = pyproj.Transformer.from_crs('EPSG:4326', src_scl.crs, always_xy=True)
                             geom_proj_scl = _project_roi_geometry(geom_shape, transformer_scl)
 
+                        _validate_spectral_window(src_scl, geom_proj_scl, "SCL")
                         out_scl_raw, transform_scl = rasterio_mask(
                             src_scl, [geom_proj_scl], crop=True, nodata=src_scl.nodata
                         )
@@ -910,6 +932,7 @@ def _process_cog_raster_ndvi_cropped_impl(
                             transformer_qa = pyproj.Transformer.from_crs('EPSG:4326', src_qa.crs, always_xy=True)
                             geom_proj_qa = _project_roi_geometry(geom_shape, transformer_qa)
 
+                        _validate_spectral_window(src_qa, geom_proj_qa, "QA_PIXEL")
                         out_qa_raw, transform_qa = rasterio_mask(
                             src_qa, [geom_proj_qa], crop=True, nodata=src_qa.nodata
                         )
@@ -1317,6 +1340,7 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
         geom_projected = transform_geometry(
             lambda x, y, z=None: transformer.transform(x, y), geom_shape
         )
+        _validate_spectral_window(reference, mapping(geom_projected), "banda de referencia")
         reference_data, out_transform = rasterio_mask(
             reference, [mapping(geom_projected)], crop=True, filled=False
         )
