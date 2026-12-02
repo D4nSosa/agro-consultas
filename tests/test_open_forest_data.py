@@ -57,6 +57,9 @@ def test_gfw_drivers_returns_open_data_zonal_statistics(monkeypatch):
     assert payload["period"] == "2001–2025"
     assert {item["code"] for item in payload["drivers"]} == {1, 4, 5}
     assert payload["license"] == "CC-BY-4.0"
+    assert payload["area_ha_aoi"] > 0
+    assert payload["valid_area_ha"] == payload["area_ha_total"]
+    assert 0 < payload["valid_area_percent"] <= 100
 
 
 def test_jrc_returns_2020_forest_share_without_treating_zero_as_nodata(monkeypatch):
@@ -73,6 +76,9 @@ def test_jrc_returns_2020_forest_share_without_treating_zero_as_nodata(monkeypat
     assert payload["forest_pixels"] == 2
     assert payload["valid_pixels"] == 4
     assert payload["forest_share_percent"] == 50.0
+    assert payload["area_ha_aoi"] > 0
+    assert payload["valid_area_ha"] > 0
+    assert 0 < payload["valid_area_percent"] <= 100
 
 
 def test_hansen_endpoint_returns_source_period_and_limits(monkeypatch):
