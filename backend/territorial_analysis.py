@@ -21,6 +21,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from shapely.geometry import shape, mapping
 from shapely.ops import transform as transform_geometry
+from shapely.validation import explain_validity
 
 router = APIRouter(prefix="/api/territorial", tags=["Territorial datasets"])
 
@@ -56,9 +57,11 @@ def _polygon(geometry: dict[str, Any]):
     if geom.is_empty:
         raise HTTPException(status_code=400, detail="La geometría está vacía.")
     if not geom.is_valid:
-        geom = geom.buffer(0)
-    if geom.is_empty or not geom.is_valid:
-        raise HTTPException(status_code=400, detail="La geometría no es topológicamente válida.")
+        reason = explain_validity(geom)
+        raise HTTPException(
+            status_code=422,
+            detail=f"Geometría inválida; no se modificó automáticamente: {reason}",
+        )
     minx, miny, maxx, maxy = geom.bounds
     if minx < -180 or maxx > 180 or miny < -90 or maxy > 90:
         raise HTTPException(status_code=400, detail="Las coordenadas deben estar en WGS84 (EPSG:4326).")
