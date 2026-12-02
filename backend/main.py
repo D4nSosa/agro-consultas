@@ -86,6 +86,27 @@ def _get_planetary_computer_sas_token():
     return token
 
 
+def _validate_earth_search_sentinel2_asset(href):
+    """Acepta solo COG HTTPS de los buckets públicos oficiales de Earth Search."""
+    if not href:
+        raise ValueError("El catálogo no publicó una URL para el asset Sentinel-2 requerido.")
+    parsed = urllib.parse.urlparse(href)
+    allowed_hosts = {
+        "sentinel-cogs.s3.us-west-2.amazonaws.com",
+        "e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com",
+    }
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in allowed_hosts
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 443)
+        or not parsed.path.lower().endswith((".tif", ".tiff"))
+    ):
+        raise ValueError("El asset Sentinel-2 no es un COG HTTPS de un bucket oficial autorizado.")
+    return href
+
+
 def _sign_planetary_computer_asset(href):
     """Firma únicamente assets HTTPS del contenedor Landsat documentado."""
     if not href:
@@ -506,6 +527,13 @@ def search_stac_catalog(req: STACSearchRequest):
             quality_href = quality_asset.get("href")
             if not red_href or not nir_href or not quality_href:
                 continue
+            if collection == "sentinel-2-l2a":
+                try:
+                    red_href = _validate_earth_search_sentinel2_asset(red_href)
+                    nir_href = _validate_earth_search_sentinel2_asset(nir_href)
+                    quality_href = _validate_earth_search_sentinel2_asset(quality_href)
+                except ValueError:
+                    continue
 
             red_scale, red_offset, red_resolution = _stac_asset_calibration(red_asset)
             nir_scale, nir_offset, nir_resolution = _stac_asset_calibration(nir_asset)
