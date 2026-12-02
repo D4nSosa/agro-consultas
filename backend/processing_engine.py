@@ -958,6 +958,7 @@ def compare_lots(request: LotComparisonRequest):
         "processors": processors,
         "limitations": [
             "Los valores solo se comparan cuando el mismo procesador devuelve la misma ruta métrica para todos los lotes.",
+            "Las métricas expresadas en hectáreas son superficies absolutas; no equivalen a porcentajes de cada lote y deben leerse junto con areaHa.",
             "Las resoluciones, períodos, unidades y metodologías pertenecen a cada fuente; no se mezclan métricas entre procesadores.",
             "La comparación describe las variables publicadas por las fuentes. No demuestra causalidad ni rendimiento cosechado.",
             "Para comparar productividad real se necesitan registros de producción y superficie cosechada por lote y campaña.",
