@@ -394,3 +394,13 @@ def test_terrain_aspect_points_downhill_for_north_rising_plane():
 
     assert np.allclose(slope[1:-1, 1:-1], 45.0)
     assert np.allclose(aspect[1:-1, 1:-1], 180.0)
+
+def test_stac_redirect_handler_rejects_cross_origin_redirects():
+    from backend.processing_engine import _RejectSTACRedirects
+
+    handler = _RejectSTACRedirects()
+    redirected = handler.redirect_request(
+        None, None, 302, "Found", {}, "https://127.0.0.1/internal"
+    )
+    assert redirected is None
+\n
