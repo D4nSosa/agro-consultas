@@ -507,7 +507,7 @@ export function colocarMarcador(lat, lng, titulo) {
   }
 
   if (titulo) {
-    currentMarker.bindPopup(`<b>${titulo}</b><br>Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`).openPopup();
+    currentMarker.bindPopup(`<b>${escapeHTML(titulo)}</b><br>Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`).openPopup();
   }
 }
 
@@ -819,7 +819,7 @@ export async function renderHistoriaClimaticaUI(lat, lng, ubicacionNombre, cache
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
-          <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">🌡️ Temperatura media · ${periodLabel}</div>
+          <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">🌡️ Temperatura media · ${escapeHTML(periodLabel)}</div>
         <div style="font-size: 1.3rem; font-weight: 800; color: #e67e22; margin: 4px 0;">${escapeHTML(d.periodMetrics.temperaturaMediaC)}°C</div>
           <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${escapeHTML(d.historicalAverages.temperaturaMediaHistoricaC)}°C</div>
         <span class="compatibility-badge ${tempDiffBadge}" style="display: inline-block; margin-top: 6px; font-size: 0.75rem;">${escapeHTML(d.comparison.clasificacionTemperatura)}</span>
@@ -1157,7 +1157,7 @@ function createSingleRecommendationCardHtml(c) {
     ? `${c.sueloObservado.ph.toFixed(1)} (referencia cartográfica)`
     : "No disponible en la consulta de INTA";
   const soilRequirementSummary = [
-    `pH requerido: ${phRequired}`,
+    `pH requerido: ${escapeHTML(phRequired)}`,
     `Textura: ${Array.isArray(soilReq.texturas) && soilReq.texturas.length ? soilReq.texturas.join(", ") : "No especificada"}`,
     `Drenaje: ${Array.isArray(soilReq.drenaje) && soilReq.drenaje.length ? soilReq.drenaje.join(", ") : "No especificado"}`
   ].join(" · ");
@@ -1210,7 +1210,7 @@ function createSingleRecommendationCardHtml(c) {
           <div style="display: flex; align-items: center; gap: 10px;">
             <span class="crop-icon" style="font-size: 1.8rem;">${icon}</span>
             <div>
-              <h3 style="margin: 0; font-weight: 700;">${c.nombre}</h3>
+              <h3 style="margin: 0; font-weight: 700;">${escapeHTML(c.nombre)}</h3>
             </div>
           </div>
           <div>
@@ -1218,13 +1218,13 @@ function createSingleRecommendationCardHtml(c) {
           </div>
         </div>
 
-        <p class="desc" style="font-size: 0.88rem; margin: 10px 0;">${c.descripcion}</p>
+        <p class="desc" style="font-size: 0.88rem; margin: 10px 0;">${escapeHTML(c.descripcion)}</p>
 
         <div class="crop-grid-details" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; font-size: 0.82rem;">
           <div style="background: rgba(0,0,0,0.02); padding: 10px; border-radius: 6px; border: 1px solid var(--borde-suave);">
             <strong>📅 Calendario Agrícola</strong>
-            <div>Siembra: ${c.siembra}</div>
-            <div>Cosecha: ${c.cosecha}</div>
+            <div>Siembra: ${escapeHTML(c.siembra)}</div>
+            <div>Cosecha: ${escapeHTML(c.cosecha)}</div>
           </div>
           <div style="background: rgba(0,0,0,0.02); padding: 10px; border-radius: 6px; border: 1px solid var(--borde-suave);">
             <strong>🌱 Requerimientos Trazables</strong>
@@ -1242,14 +1242,14 @@ function createSingleRecommendationCardHtml(c) {
           </div>
           <div style="background:rgba(0,0,0,.02);padding:10px;border-radius:6px;border:1px solid var(--borde-suave);">
             <strong>📍 Evidencia del punto consultado</strong>
-            <div>pH observado: ${phObserved}</div>
+            <div>pH observado: ${escapeHTML(phObserved)}</div>
             <div>Textura: ${escapeHTML(c.sueloObservado?.textura || "No disponible")}</div>
             <div>Drenaje: ${escapeHTML(c.sueloObservado?.drenaje || "No disponible")}</div>
             <div style="color:var(--texto-secundario);font-size:.75rem;margin-top:4px;">Fuente: ${escapeHTML(c.sueloObservado?.fuente || "No disponible")}</div>
           </div>
           <div style="grid-column:1/-1;background:rgba(0,0,0,.02);padding:10px;border-radius:6px;border:1px solid var(--borde-suave);">
             <strong>🌦️ Requerimientos climáticos del cultivo</strong>
-            <div>${climateRequirementSummary}</div>
+            <div>${escapeHTML(climateRequirementSummary)}</div>
           </div>
         </div>
 
@@ -1332,7 +1332,7 @@ function mostrarErrorUbicacionNoEncontrada(queryTexto) {
       <span style="font-size: 2.5rem; display: block; margin-bottom: 10px;">🔍</span>
       <h3 style="color: var(--texto-principal); margin-top: 0;">No encontramos esa ubicación</h3>
       <p class="explanation" style="max-width: 500px; margin: 10px auto;">
-        Georef no devolvió una jurisdicción para <strong>"${queryTexto}"</strong>. Revisá el nombre o seleccioná un punto directamente en el mapa.
+        Georef no devolvió una jurisdicción para <strong>"${escapeHTML(queryTexto)}"</strong>. Revisá el nombre o seleccioná un punto directamente en el mapa.
       </p>
     </div>
   `;
