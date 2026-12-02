@@ -404,3 +404,25 @@ def test_stac_redirect_handler_rejects_cross_origin_redirects():
     )
     assert redirected is None
 
+def test_dem_source_pixel_budget_rejects_large_mosaics_before_merge():
+    from types import SimpleNamespace
+    import pytest
+    from fastapi import HTTPException
+    from backend.processing_engine import _validate_dem_source_pixel_budget
+
+    datasets = [
+        SimpleNamespace(width=3600, height=3600),
+        SimpleNamespace(width=3600, height=3600),
+    ]
+    with pytest.raises(HTTPException) as exc:
+        _validate_dem_source_pixel_budget(datasets)
+    assert exc.value.status_code == 413
+
+
+def test_dem_source_pixel_budget_accepts_a_single_public_tile():
+    from types import SimpleNamespace
+    from backend.processing_engine import _validate_dem_source_pixel_budget
+
+    datasets = [SimpleNamespace(width=3600, height=3600)]
+    assert _validate_dem_source_pixel_budget(datasets) == 12_960_000
+
