@@ -807,6 +807,9 @@ def test_ndvi_exact_product_id_uses_only_its_requested_acquisition_date(monkeypa
     assert result["status"] == "REAL"
     assert result["classification"] == "NDVI_MEDIO_OBSERVADO"
     assert "no se asigna una clase de vigor" in result["description"]
+    assert result["stats"]["aoiAreaHa"] > 0
+    assert result["stats"]["aoiAreaMethod"] == "Geod WGS84"
+    assert result["stats"]["aoiCoveragePercent"] == 100.0
     assert captured == {"start": "2025-12-31", "end": "2025-12-31"}
 
 
