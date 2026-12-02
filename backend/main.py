@@ -1298,6 +1298,8 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
         url = band_assets[band]["href"]
         if candidate.get("collection") == "landsat-c2-l2":
             url = _sign_planetary_computer_asset(url)
+        elif candidate.get("collection") == "sentinel-2-l2a":
+            url = _validate_earth_search_sentinel2_asset(url)
         urls[band] = url
 
     # Usar la resolución más gruesa entre las bandas utilizadas evita presentar
@@ -1358,6 +1360,8 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
             raise ValueError("La escena no publica una máscara de calidad.")
         if candidate.get("collection") == "landsat-c2-l2":
             quality_href = _sign_planetary_computer_asset(quality_href)
+        elif candidate.get("collection") == "sentinel-2-l2a":
+            quality_href = _validate_earth_search_sentinel2_asset(quality_href)
         with rasterio.open(quality_href) as quality_ds:
             quality = np.zeros((height, width), dtype="float32")
             reproject(
