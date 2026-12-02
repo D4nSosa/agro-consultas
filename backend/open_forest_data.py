@@ -27,6 +27,25 @@ HANSEN_BASE = "https://storage.googleapis.com/earthenginepartners-hansen/GFC-202
 HANSEN_VERSION = "GFC-2025-v1.13"
 GFW_DRIVERS_COG = "https://data.source.coop/epoch/global-forest-loss-drivers/v1_3/drivers_forest_loss_1km_2001_2025_v1_3.tif"
 JRC_COG = "https://data.source.coop/epoch/jrc-global-forest-cover-2020/v4/JRC_GFC2020_V4_COG.tif"
+MAX_RASTER_WINDOW_PIXELS = 2_000_000
+
+
+def _validate_raster_window_size(window, total_pixels: int | None = None) -> int:
+    """Bound raster reads and per-request CPU work before loading pixel arrays."""
+    pixels = int(window.width) * int(window.height)
+    if pixels <= 0:
+        raise ValueError("La ventana raster no contiene píxeles.")
+    if pixels > MAX_RASTER_WINDOW_PIXELS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"El AOI requiere {pixels:,} píxeles; el límite por ventana es {MAX_RASTER_WINDOW_PIXELS:,}. Reducí o dividí el área.",
+        )
+    if total_pixels is not None and total_pixels + pixels > MAX_RASTER_WINDOW_PIXELS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"El análisis supera el límite acumulado de {MAX_RASTER_WINDOW_PIXELS:,} píxeles por consulta. Reducí o dividí el área.",
+        )
+    return pixels
 
 DRIVER_CLASSES = {
     1: "Agricultura permanente",
@@ -213,6 +232,7 @@ def _read_hansen_layer(geometry, layer: str):
     tiles_without_land = 0
     skipped_tiles = 0
     expected_tiles = 0
+    total_window_pixels = 0
     valid_area_ha = 0.0
     origins = _hansen_tile_origins(geometry.bounds)
     if len(origins) > 25:
@@ -253,6 +273,7 @@ def _read_hansen_layer(geometry, layer: str):
             geometry_mask, transform, window = raster_geometry_mask(
                 dataset, [projected], crop=True, all_touched=True
             )
+            total_window_pixels += _validate_raster_window_size(window, total_window_pixels)
             raw_values = dataset.read(1, window=window)
             datamask_values = mask_dataset.read(1, window=window)
             tiles_read += 1
@@ -302,6 +323,8 @@ def _read_hansen_layer(geometry, layer: str):
                     item = loss_by_year.setdefault(year, {"pixels": 0, "area_ha": 0.0})
                     item["pixels"] += 1
                     item["area_ha"] += overlap_area_ha
+        except HTTPException:
+            raise
         except Exception:
             # La cobertura parcial queda expuesta en el diagnóstico de teselas.
             skipped_tiles += 1
@@ -363,6 +386,9 @@ def _read_single_cog(geometry, url: str, band_index: int = 1):
         if dataset.crs.to_string() != "EPSG:4326":
             from rasterio.warp import transform_geom
             projected = transform_geom("EPSG:4326", dataset.crs, projected)
+        from rasterio.features import geometry_window
+        window = geometry_window(dataset, [projected])
+        _validate_raster_window_size(window)
         data, transform = raster_mask(dataset, [projected], crop=True, filled=False, indexes=band_index, all_touched=True)
         band = data if data.ndim == 2 else data[0]
         values = band.data
