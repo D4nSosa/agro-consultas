@@ -906,7 +906,8 @@ def test_spectral_raster_window_limit_rejects_oversized_reads(monkeypatch):
     )
     with pytest.raises(ValueError, match="2,001,000"):
         _validate_spectral_window(object(), {}, "RED")
-\n
+
+
 
 def test_spectral_validity_mask_rejects_non_positive_calibrated_reflectance():
     import numpy as np
