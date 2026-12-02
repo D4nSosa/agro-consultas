@@ -36,6 +36,9 @@ test('change detection restricts hectares to valid paired pixel coverage', () =>
   const a = observation('scene-a', [[0.1, 0.2], [0.3, null]]);
   const b = observation('scene-b', [[0.3, 0.2], [0.1, null]]);
   const result = detectChanges(a, b, geometry);
+  console.log('DEBUG_CHANGE_A', JSON.stringify(a));
+  console.log('DEBUG_CHANGE_B', JSON.stringify(b));
+  console.log('DEBUG_CHANGE_RESULT', JSON.stringify(result));
 
   assert.equal(result.spatialComparisonAvailable, true);
   assert.equal(result.validPairPixels, 3);
