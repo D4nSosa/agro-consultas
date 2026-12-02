@@ -98,3 +98,21 @@ test('forest timeline escapes external satellite metadata', () => {
   const timeline = new ForestTimeline('unused', null);
   assert.equal(timeline.escapeHtml('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
 });
+
+
+
+test('client change detection rejects scenes from the same acquisition day', () => {
+  const a = {
+    ...observation('scene-a', [[0.1, 0.2], [0.3, null]]),
+    acquisitionDate: '2025-01-10T10:00:00Z'
+  };
+  const b = {
+    ...observation('scene-b', [[0.3, 0.2], [0.1, null]]),
+    acquisitionDate: '2025-01-10T14:00:00Z'
+  };
+  const result = detectChanges(a, b, geometry);
+
+  assert.equal(result.status, 'UNAVAILABLE');
+  assert.equal(result.classification, 'PAR_NO_TEMPORAL');
+  assert.equal(result.spatialComparisonAvailable, false);
+});
