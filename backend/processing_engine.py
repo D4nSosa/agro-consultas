@@ -539,6 +539,17 @@ def _copernicus_dem_asset_url(href: str) -> str:
     raise ValueError("El catálogo DEM devolvió un asset fuera del bucket público autorizado.")
 
 
+def _slope_aspect_from_elevation(elevation, resolution_m: float):
+    """Derive slope and downhill aspect using raster row/column axis directions."""
+    import numpy as np
+
+    # Raster rows increase south (negative northing); columns increase east.
+    dz_dy, dz_dx = np.gradient(elevation, -resolution_m, resolution_m)
+    slope = np.degrees(np.arctan(np.sqrt(dz_dx ** 2 + dz_dy ** 2)))
+    aspect = np.mod(np.degrees(np.arctan2(-dz_dx, -dz_dy)), 360.0)
+    return slope, aspect
+
+
 def _terrain_preview_data_uri(values, valid_mask, palette):
     """Render a compact transparent PNG preview; values remain available as numeric statistics."""
     import base64
@@ -686,13 +697,9 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                     "source": "Copernicus DEM GLO-30",
                     "message": "El polígono no contiene suficientes píxeles de 30 m para derivar pendiente y orientación."
                 }
-            dz_dy, dz_dx = np.gradient(elevation, resolution_m, -resolution_m)
-            slope = np.degrees(np.arctan(np.sqrt(dz_dx ** 2 + dz_dy ** 2)))
+            slope, aspect = _slope_aspect_from_elevation(elevation, resolution_m)
             slope_valid = valid_elevation & np.isfinite(slope)
             slope_values = slope[slope_valid]
-            aspect = np.mod(
-                np.degrees(np.arctan2(-dz_dx, -dz_dy)), 360.0
-            )
             aspect_valid = slope_valid & (slope >= 0.5) & np.isfinite(aspect)
             aspect_values = aspect[aspect_valid]
             if aspect_values.size:
