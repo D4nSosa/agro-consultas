@@ -82,7 +82,7 @@ def test_sample_source_coordinates_uses_supported_rasterio_gcp_api():
     ]
 
     rows, cols = _sample_source_coordinates(
-        gcps, np.asarray([15.0]), np.asarray([15.0])
+        gcps, np.asarray([15.0]), np.asarray([15.0]), "EPSG:4326"
     )
 
     assert rows.shape == (1,)
@@ -111,3 +111,41 @@ def test_sentinel1_does_not_claim_paired_samples_from_independent_polarisation_c
     assert result["vhSampleCount"] == 60
     assert result["pairedSampleCount"] is None
     assert "sampleCount" not in result
+
+
+
+def test_sample_source_coordinates_reprojects_to_gcp_crs():
+    import pytest
+    pytest.importorskip("rasterio")
+    from pyproj import Transformer
+    from rasterio.control import GroundControlPoint
+    from backend.sentinel1_calibration import _sample_source_coordinates
+
+    to_mercator = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+    gcp_coords = [
+        (0, 0, 10, 20),
+        (0, 10, 20, 20),
+        (10, 0, 10, 10),
+        (10, 10, 20, 10),
+    ]
+    gcps = []
+    for row, col, lon, lat in gcp_coords:
+        x, y = to_mercator.transform(lon, lat)
+        gcps.append(GroundControlPoint(row=row, col=col, x=x, y=y))
+
+    rows, cols = _sample_source_coordinates(
+        gcps, np.asarray([15.0]), np.asarray([15.0]), "EPSG:3857"
+    )
+    assert np.allclose(rows, [5.0], atol=1e-4)
+    assert np.allclose(cols, [5.0], atol=1e-4)
+
+
+def test_sample_source_coordinates_requires_gcp_crs():
+    import pytest
+    pytest.importorskip("rasterio")
+    from rasterio.control import GroundControlPoint
+    from backend.sentinel1_calibration import _sample_source_coordinates
+
+    gcps = [GroundControlPoint(row=0, col=0, x=0, y=0)]
+    with pytest.raises(ValueError, match="no declara CRS"):
+        _sample_source_coordinates(gcps, np.asarray([0.0]), np.asarray([0.0]), None)
