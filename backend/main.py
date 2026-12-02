@@ -1555,12 +1555,37 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                 inc_pct = round((inc_px / total_valid) * 100.0, 1)
                 st_pct = round((st_px / total_valid) * 100.0, 1)
 
+                roi_pixels_a = statsA.get("roiPixelCount")
+                roi_pixels_b = statsB.get("roiPixelCount")
+                roi_pixel_count = max(
+                    [int(value) for value in (roi_pixels_a, roi_pixels_b)
+                     if isinstance(value, (int, float)) and math.isfinite(value) and value > 0],
+                    default=0,
+                )
+                valid_pair_pixels = int(len(valid_diffs))
+                valid_pair_coverage_pct = (
+                    min(100.0, round(valid_pair_pixels * 100.0 / roi_pixel_count, 1))
+                    if roi_pixel_count else None
+                )
+                observed_area_ha = (
+                    round(area_ha * valid_pair_coverage_pct / 100.0, 2)
+                    if not is_point and valid_pair_coverage_pct is not None else None
+                )
+                unobserved_area_ha = (
+                    round(max(0.0, area_ha - observed_area_ha), 2)
+                    if observed_area_ha is not None else None
+                )
+
                 if is_point:
                     dec_ha, st_ha, inc_ha = 0.0, 0.0, 0.0
+                elif observed_area_ha is not None:
+                    dec_ha = round((dec_pct / 100.0) * observed_area_ha, 2)
+                    inc_ha = round((inc_pct / 100.0) * observed_area_ha, 2)
+                    st_ha = round(observed_area_ha - dec_ha - inc_ha, 2)
                 else:
-                    dec_ha = round((dec_pct / 100.0) * area_ha, 2)
-                    inc_ha = round((inc_pct / 100.0) * area_ha, 2)
-                    st_ha = round(area_ha - dec_ha - inc_ha, 2)
+                    # No extrapolar porcentajes de píxeles válidos a toda la superficie
+                    # si el procesador no informó el denominador espacial del ROI.
+                    dec_ha = st_ha = inc_ha = None
 
                 delta_ndvi = round(meanB - meanA, 4)
 
@@ -1583,6 +1608,15 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                     "ndviA": meanA,
                     "ndviB": meanB,
                     "totalAreaHa": area_ha,
+                    "observedAreaHa": observed_area_ha,
+                    "unobservedAreaHa": unobserved_area_ha,
+                    "validPairPixels": valid_pair_pixels,
+                    "roiPixelCount": roi_pixel_count or None,
+                    "validPairCoveragePercent": valid_pair_coverage_pct,
+                    "areaMethod": (
+                        "Prorrateo por proporción de píxeles válidos pareados respecto del ROI; "
+                        "la superficie sin observación no se extrapola."
+                    ),
                     "isPoint": is_point,
                     "status": "REAL",
                     "spatialComparisonAvailable": True,
@@ -1606,7 +1640,10 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                         "dateB": ndvi_resB.get("acquiredAt")
                     },
                     "limitations": list(dict.fromkeys(
-                        (ndvi_resA.get("limitations") or []) + (ndvi_resB.get("limitations") or [])
+                        (ndvi_resA.get("limitations") or []) + (ndvi_resB.get("limitations") or []) + [
+                            "Los porcentajes de cambio se calculan sobre píxeles válidos pareados, no sobre píxeles sin observación.",
+                            "Las hectáreas por clase se limitan al área observada según la proporción de píxeles pareados válidos; el resto del lote se informa como no observado.",
+                        ]
                     )),
                     "products": {
                         "productA": ndvi_resA.get("productId"),
