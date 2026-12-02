@@ -700,3 +700,19 @@ def test_change_detection_limits_hectares_to_valid_paired_pixel_coverage(monkeyp
         for key in ("decrease", "stable", "increase")
     )
     assert class_area == result["observedAreaHa"]
+
+
+
+def test_stac_endpoint_rejects_invalid_dates_and_cloud_cover():
+    invalid_payloads = [
+        {"startDate": "2025-13-01", "endDate": "2025-12-31"},
+        {"startDate": "2025-12-31", "endDate": "2025-01-01"},
+        {"startDate": "2025-01-01", "endDate": "2025-12-31", "maxCloudCover": 101},
+        {"startDate": "2025-01-01", "endDate": "2025-12-31", "maxCloudCover": -1},
+    ]
+    for extra in invalid_payloads:
+        response = client.post(
+            "/api/forest/stac",
+            json={"geometry": SAMPLE_POLYGON_GEOMETRY, **extra},
+        )
+        assert response.status_code == 422
