@@ -754,3 +754,55 @@ def test_scene_footprint_coverage_is_calculated_against_requested_aoi():
     )
     assert same == 100.0
     assert 49.0 <= partial <= 51.0
+
+
+
+def test_ndvi_exact_product_id_uses_only_its_requested_acquisition_date(monkeypatch):
+    import backend.main as forest_backend
+
+    captured = {}
+    product = {
+        "id": "sentinel2-exact-date",
+        "date": "2025-12-31",
+        "collection": "sentinel-2-l2a",
+        "geometry": SAMPLE_POLYGON_GEOMETRY,
+        "assets": {
+            "red": "https://example.test/red.tif",
+            "nir": "https://example.test/nir.tif",
+            "scl": "https://example.test/scl.tif",
+            "redScale": 0.0001,
+            "redOffset": 0.0,
+            "nirScale": 0.0001,
+            "nirOffset": 0.0,
+        },
+    }
+
+    def fake_search(request):
+        captured["start"] = request.startDate
+        captured["end"] = request.endDate
+        return {"success": True, "products": [product], "productsCount": 1}
+
+    monkeypatch.setattr(forest_backend, "search_stac_catalog", fake_search)
+    monkeypatch.setattr(
+        forest_backend,
+        "process_cog_raster_ndvi_cropped",
+        lambda *_args, **_kwargs: ({
+            "mean": 0.5,
+            "qualityMaskApplied": True,
+            "qualityMaskType": "Sentinel-2 SCL",
+            "sampleCount": 1,
+            "isPoint": False,
+        }, None),
+    )
+
+    result = forest_backend.calculate_ndvi(
+        forest_backend.NDVIAnalysisRequest(
+            geometry=SAMPLE_POLYGON_GEOMETRY,
+            date="2025-12-31",
+            collection="sentinel-2-l2a",
+            productId="sentinel2-exact-date",
+        )
+    )
+
+    assert result["status"] == "REAL"
+    assert captured == {"start": "2025-12-31", "end": "2025-12-31"}
