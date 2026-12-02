@@ -191,6 +191,16 @@ def gaez_analyze(req: LotDatasetRequest):
                 if dataset.crs is None:
                     raise ValueError("El ráster no declara sistema de coordenadas.")
                 projected = transform_geom("EPSG:4326", dataset.crs, mapping(geom), precision=8)
+                from rasterio.features import geometry_window
+                window = geometry_window(dataset, [projected])
+                window_pixels = int(window.width) * int(window.height)
+                if window_pixels <= 0:
+                    raise ValueError("La ventana GAEZ no contiene píxeles.")
+                if window_pixels > 2_000_000:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"El AOI requiere {window_pixels:,} píxeles GAEZ; el límite por consulta es 2.000.000.",
+                    )
                 data, out_transform = raster_mask(dataset, [projected], crop=True, filled=False, all_touched=True)
                 band = data[0]
                 if band.size > 2_000_000:
