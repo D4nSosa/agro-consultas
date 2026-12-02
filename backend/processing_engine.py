@@ -572,7 +572,8 @@ def _terrain_projected_crs(lon: float, lat: float) -> str:
     if lat <= -80:
         return "EPSG:3031"
     zone = min(60, max(1, int((lon + 180) // 6) + 1))
-    return f"EPSG:{32600 if lat >= 0 else 32700 + zone}"
+    base_epsg = 32600 if lat >= 0 else 32700
+    return f"EPSG:{base_epsg + zone}"
 
 
 def _slope_aspect_from_elevation(elevation, resolution_m: float):
