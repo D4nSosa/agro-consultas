@@ -848,3 +848,17 @@ def test_change_detection_rejects_reversed_or_equal_requested_dates():
                 )
             )
         assert exc.value.status_code == 422
+
+
+
+def test_landsat_asset_signing_rejects_non_allowlisted_hosts_and_schemes():
+    import backend.main as forest_backend
+
+    for href in (
+        "http://landsateuwest.blob.core.windows.net/landsat-c2/test.tif",
+        "https://example.test/landsat-c2/test.tif",
+        "https://landsateuwest.blob.core.windows.net/other/test.tif",
+        "file:///tmp/test.tif",
+    ):
+        with pytest.raises(ValueError, match="asset Landsat está fuera"):
+            forest_backend._sign_planetary_computer_asset(href)
