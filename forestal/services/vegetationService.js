@@ -109,9 +109,9 @@ export async function analyzeVegetation(geometry, productInfo) {
     source: productInfo.source || 'AWS Earth Search (Sentinel-2 L2A COGs)',
     assets: assets,
     stats: null,
-    interpretation: `ESCENA IDENTIFICADA EN CATÁLOGO STAC (${productInfo.id}, fecha: ${productInfo.date}). Cobertura de nubes: ${cloudText}. Metadatos y enlaces a bandas B04 (Red) y B08 (NIR) recuperados. La descarga y cálculo de la matriz de píxeles por ROI permanece pendiente de procesamiento en el servidor backend.`,
+    interpretation: `Escena identificada en catálogo STAC (${productInfo.id}, fecha: ${productInfo.date}). Cobertura de nubes: ${cloudText}. Hay metadatos y enlaces a bandas B04 (Red) y B08 (NIR), pero no se dispone de una matriz NDVI procesada para el AOI.`,
     gridSample: [],
-    message: 'Escena identificada en catálogo STAC con enlaces a bandas B04 y B08. Descarga y extracción de la matriz de píxeles pendiente de procesamiento en servidor.'
+    message: 'Escena identificada en catálogo STAC con enlaces a bandas B04 y B08; NDVI no procesado para el AOI.'
   };
 }
 
@@ -119,16 +119,8 @@ export async function analyzeVegetation(geometry, productInfo) {
  * Retorna la interpretación en lenguaje profesional y prudente
  */
 export function getVegetationInterpretation(meanNDVI) {
-  if (typeof meanNDVI !== 'number') {
-    return 'NO DISPONIBLE: Se requieren datos ráster reales para determinar la interpretación espectral.';
+  if (typeof meanNDVI !== 'number' || !Number.isFinite(meanNDVI)) {
+    return 'N/D: no hay estadísticas ráster válidas para describir la respuesta espectral.';
   }
-  if (meanNDVI >= 0.70) {
-    return 'NDVI alto: respuesta espectral compatible con cobertura vegetal relativamente densa. No permite determinar por sí solo especie, edad, biomasa ni estado sanitario.';
-  } else if (meanNDVI >= 0.50) {
-    return 'NDVI moderado-alto: respuesta espectral de vegetación. Interpretar junto con fecha, estacionalidad, nubosidad y uso/cobertura del suelo.';
-  } else if (meanNDVI >= 0.30) {
-    return 'NDVI intermedio: puede corresponder a cobertura parcial, vegetación menos vigorosa o mezcla de vegetación y suelo. Requiere contexto local.';
-  } else {
-    return 'NDVI bajo: puede asociarse a suelo expuesto, agua, vegetación escasa o estrés; el índice aislado no permite distinguir estas causas.';
-  }
+  return `NDVI medio de ${meanNDVI.toFixed(3)} en los píxeles válidos observados. El índice describe respuesta espectral; no determina por sí solo vigor, biomasa, especie ni estado sanitario. La interpretación requiere fecha, fenología, sensor, cobertura y contexto local.`;
 }
