@@ -203,4 +203,4 @@ def test_forest_raster_window_limits_bound_cumulative_hansen_tiles():
     with pytest.raises(HTTPException) as exc:
         forest._validate_raster_window_size(window, total_pixels=1_100_000)
     assert exc.value.status_code == 413
-\n
+
