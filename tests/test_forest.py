@@ -649,3 +649,51 @@ def test_forest_geometry_validation_rejects_unsupported_geometry_type():
     with pytest.raises(HTTPException) as exc:
         validate_geometry_shape({"type": "LineString", "coordinates": [[0, 0], [1, 1]]})
     assert exc.value.status_code == 422
+
+
+
+def test_change_detection_limits_hectares_to_valid_paired_pixel_coverage(monkeypatch):
+    import backend.main as forest_backend
+
+    matrices = {
+        "2025-01-01": [[0.1, 0.2], [0.3, None]],
+        "2025-12-31": [[0.3, 0.2], [0.1, None]],
+    }
+
+    def fake_calculate_ndvi(req):
+        return {
+            "status": "REAL",
+            "date": req.date,
+            "collection": "sentinel-2-l2a",
+            "sensor": "sentinel-2",
+            "stats": {
+                "mean": 0.5,
+                "ndviMatrix": matrices[req.date],
+                "crs": "EPSG:32621",
+                "transform": [10, 0, 500000, 0, -10, 7000000],
+                "roiPixelCount": 4,
+                "sampleCount": 3,
+            },
+        }
+
+    monkeypatch.setattr(forest_backend, "calculate_ndvi", fake_calculate_ndvi)
+    result = forest_backend.calculate_change_detection(
+        forest_backend.ChangeDetectionRequest(
+            geometry=SAMPLE_POLYGON_GEOMETRY,
+            dateA="2025-01-01",
+            dateB="2025-12-31",
+            collection="sentinel-2-l2a",
+        )
+    )
+
+    assert result["spatialComparisonAvailable"] is True
+    assert result["validPairPixels"] == 3
+    assert result["roiPixelCount"] == 4
+    assert result["validPairCoveragePercent"] == 75.0
+    assert result["observedAreaHa"] < result["totalAreaHa"]
+    assert result["unobservedAreaHa"] > 0
+    class_area = sum(
+        result["breakdown"][key]["hectares"]
+        for key in ("decrease", "stable", "increase")
+    )
+    assert class_area == result["observedAreaHa"]
