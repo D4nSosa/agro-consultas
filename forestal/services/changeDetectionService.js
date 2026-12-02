@@ -40,6 +40,27 @@ export function detectChanges(analysisA, analysisB, geometry) {
   const dateB = analysisB.acquisitionDate || analysisB.date || analysisB.targetDate || 'Fecha B';
   const productA = analysisA.productId || 'Escena A';
   const productB = analysisB.productId || 'Escena B';
+  const dayA = String(dateA).slice(0, 10);
+  const dayB = String(dateB).slice(0, 10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dayA) ||
+      !/^\\d{4}-\\d{2}-\\d{2}$/.test(dayB) || dayB <= dayA) {
+    return {
+      success: false,
+      status: 'UNAVAILABLE',
+      spatialComparisonAvailable: false,
+      period: { dateA, dateB, productA, productB },
+      deltaNDVI: 'N/D',
+      classification: 'PAR_NO_TEMPORAL',
+      primaryMessage: 'No hay dos fechas de adquisición distintas y ordenadas para comparar.',
+      description: 'Las escenas seleccionadas resolvieron a la misma fecha, a fechas fuera de orden o sin fecha de adquisición verificable.',
+      breakdown: {
+        decrease: { percent: 'N/D', hectares: 'N/D' },
+        stable: { percent: 'N/D', hectares: 'N/D' },
+        increase: { percent: 'N/D', hectares: 'N/D' }
+      },
+      limitations: ['No se calcula variación temporal cuando las dos escenas corresponden a la misma fecha de adquisición.']
+    };
+  }
 
   const areaInfo = calculateArea(geometry);
   const totalAreaHa = areaInfo.hectares || 0;
