@@ -1,7 +1,7 @@
 import pytest
 import math
 from fastapi.testclient import TestClient
-from backend.main import app, calculate_shapely_area
+from backend.main import app, calculate_shapely_area, validate_geometry_shape
 from shapely.geometry import Polygon, shape
 
 client = TestClient(app)
@@ -623,3 +623,29 @@ def test_change_detection_does_not_claim_pixel_alignment_when_grid_metadata_is_m
     assert result["status"] == "REAL"
     assert result["spatialComparisonAvailable"] is False
     assert result["breakdown"]["decrease"]["percent"] == "N/D"
+
+
+
+def test_forest_geometry_validation_rejects_self_intersection_without_repair():
+    from fastapi import HTTPException
+
+    bowtie = {
+        "type": "Polygon",
+        "coordinates": [[
+            [-54.68, -26.85], [-54.62, -26.90],
+            [-54.68, -26.90], [-54.62, -26.85],
+            [-54.68, -26.85],
+        ]],
+    }
+    with pytest.raises(HTTPException) as exc:
+        validate_geometry_shape(bowtie)
+    assert exc.value.status_code == 422
+    assert "no se modificó automáticamente" in exc.value.detail
+
+
+def test_forest_geometry_validation_rejects_unsupported_geometry_type():
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        validate_geometry_shape({"type": "LineString", "coordinates": [[0, 0], [1, 1]]})
+    assert exc.value.status_code == 422
