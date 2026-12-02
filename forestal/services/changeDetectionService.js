@@ -42,8 +42,8 @@ export function detectChanges(analysisA, analysisB, geometry) {
   const productB = analysisB.productId || 'Escena B';
   const dayA = String(dateA).slice(0, 10);
   const dayB = String(dateB).slice(0, 10);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dayA) ||
-      !/^\\d{4}-\\d{2}-\\d{2}$/.test(dayB) || dayB <= dayA) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayA) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(dayB) || dayB <= dayA) {
     return {
       success: false,
       status: 'UNAVAILABLE',
