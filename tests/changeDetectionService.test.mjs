@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { detectChanges } from '../forestal/services/changeDetectionService.js';
+import { ChangeReport } from '../forestal/components/ChangeReport.js';
 
 const geometry = {
   type: 'Polygon',
@@ -65,4 +66,14 @@ test('catalog scenes without processed NDVI remain scene-identified, not analyze
   assert.equal(result.status, 'SCENE_IDENTIFIED');
   assert.equal(result.classification, 'PENDIENTE_PROCESAMIENTO_RASTER');
   assert.equal(result.breakdown.decrease.percent, 'N/D');
+});
+
+
+
+test('forest report escapes user-controlled HTML before rendering', () => {
+  const report = new ChangeReport('unused');
+  assert.equal(
+    report.escapeHtml('<script>alert("x")</script> &'),
+    '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp;'
+  );
 });
