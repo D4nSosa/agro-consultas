@@ -253,7 +253,9 @@ def process_sentinel1_grd(
             combined["vh_" + key.replace("sigma0_", "")] = value
     combined["vvSampleCount"] = vv["sigma0SampleCount"]
     combined["vhSampleCount"] = vh["sigma0SampleCount"]
-    combined["sampleCount"] = min(vv["sigma0SampleCount"], vh["sigma0SampleCount"])
+    # VV and VH are sampled independently; their valid-pixel counts do not
+    # establish a spatially paired sample count.
+    combined["pairedSampleCount"] = None
     combined["noiseRemovalApplied"] = bool(vv["noiseRemovalApplied"] and vh["noiseRemovalApplied"])
     combined["noiseWarnings"] = [item for item in (vv.get("noiseWarning"), vh.get("noiseWarning")) if item]
     combined["unit"] = "sigma0 linear / dB"
