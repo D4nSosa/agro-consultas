@@ -283,6 +283,8 @@ def gaez_analyze(req: LotDatasetRequest):
 
                 raw = np.ma.asarray(band, dtype=np.float32).filled(np.nan)
                 valid_mask = (~np.ma.getmaskarray(band)) & np.isfinite(raw)
+                if dataset.nodata is not None:
+                    valid_mask &= raw != dataset.nodata
                 low, high = np.percentile(values, [2, 98])
                 if not np.isfinite(low) or not np.isfinite(high) or high <= low:
                     low, high = float(np.min(values)), float(np.max(values))
