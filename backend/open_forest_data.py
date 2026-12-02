@@ -221,6 +221,7 @@ def _read_hansen_layer(geometry, layer: str):
     successful_tiles = 0
     skipped_tiles = 0
     expected_tiles = 0
+    valid_area_ha = 0.0
     origins = _hansen_tile_origins(geometry.bounds)
     if len(origins) > 25:
         raise HTTPException(status_code=413, detail="El polígono cruza demasiadas teselas Hansen. Dividí el área para analizarla.")
@@ -279,27 +280,38 @@ def _read_hansen_layer(geometry, layer: str):
                     x0, y0 = transform * (int(col), int(row))
                     x1, y1 = transform * (int(col) + 1, int(row) + 1)
                     pixel = make_box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-                    fraction = pixel.intersection(aoi_raster).area / pixel.area if pixel.area else 0
-                    if fraction > 0:
-                        canopy_values.append((value, min(1.0, fraction)))
-                        valid_pixels += 1
+                    overlap = pixel.intersection(aoi_raster)
+                    if overlap.is_empty:
+                        continue
+                    overlap_area_m2, _ = __import__("pyproj").Geod(ellps="WGS84").geometry_area_perimeter(overlap)
+                    overlap_area_ha = abs(overlap_area_m2) / 10000.0
+                    if overlap_area_ha <= 0:
+                        continue
+                    canopy_values.append((value, overlap_area_ha))
+                    valid_pixels += 1
+                    valid_area_ha += overlap_area_ha
             elif layer == "lossyear":
                 for row, col in zip(*np.where(valid_mask)):
                     code = int(raw_values[row, col])
                     x0, y0 = transform * (int(col), int(row))
                     x1, y1 = transform * (int(col) + 1, int(row) + 1)
                     pixel = make_box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-                    fraction = pixel.intersection(aoi_raster).area / pixel.area if pixel.area else 0
-                    if fraction <= 0:
+                    overlap = pixel.intersection(aoi_raster)
+                    if overlap.is_empty:
+                        continue
+                    overlap_area_m2, _ = __import__("pyproj").Geod(ellps="WGS84").geometry_area_perimeter(overlap)
+                    overlap_area_ha = abs(overlap_area_m2) / 10000.0
+                    if overlap_area_ha <= 0:
                         continue
                     valid_pixels += 1
+                    valid_area_ha += overlap_area_ha
                     if not 1 <= code <= 25:
                         continue
                     loss_pixels += 1
                     year = 2000 + code
                     item = loss_by_year.setdefault(year, {"pixels": 0, "area_ha": 0.0})
                     item["pixels"] += 1
-                    item["area_ha"] += _row_pixel_area_ha(transform, int(row)) * min(1.0, fraction)
+                    item["area_ha"] += overlap_area_ha
         except Exception:
             # La cobertura parcial queda expuesta en el diagnóstico de teselas.
             skipped_tiles += 1
@@ -340,6 +352,7 @@ def _read_hansen_layer(geometry, layer: str):
         "loss_by_year": dict(sorted(loss_by_year.items())),
         "tree_cover_2000": canopy,
         "valid_pixels": valid_pixels,
+        "valid_area_ha": round(valid_area_ha, 4),
         "loss_pixels": loss_pixels,
         "tiles_read": successful_tiles,
         "tiles_expected": expected_tiles,
@@ -374,6 +387,11 @@ def hansen_analyze(req: ForestLotRequest):
     geometry = _polygon(req.geometry)
     canopy = _read_hansen_layer(geometry, "treecover2000")
     loss = _read_hansen_layer(geometry, "lossyear")
+    from backend.geometry_validation import geodesic_area_ha
+    area_ha = geodesic_area_ha(geometry)
+    valid_area_ha = min(canopy["valid_area_ha"], loss["valid_area_ha"])
+    valid_area_percent = round(min(100.0, valid_area_ha * 100.0 / area_ha), 2) if area_ha else None
+    loss_area_ha_total = round(sum(item["area_ha"] for item in loss["loss_by_year"].values()), 4)
     return {
         "success": True,
         "source": "Hansen/UMD/Google/USGS/NASA Global Forest Change 2025 v1.13",
@@ -382,8 +400,12 @@ def hansen_analyze(req: ForestLotRequest):
         "resolution": "1 arc-second (approximately 30 m at the equator)",
         "tree_cover_2000": canopy["tree_cover_2000"],
         "loss_by_year": loss["loss_by_year"],
+        "area_ha": round(area_ha, 4),
+        "valid_area_ha": round(valid_area_ha, 4),
+        "valid_area_percent": valid_area_percent,
         "valid_pixels": min(canopy["valid_pixels"], loss["valid_pixels"]),
         "loss_pixels": loss["loss_pixels"],
+        "loss_area_ha_total": loss_area_ha_total,
         "tiles_read": min(canopy["tiles_read"], loss["tiles_read"]),
         "tiles_expected": max(canopy["tiles_expected"], loss["tiles_expected"]),
         "tiles_skipped": max(canopy["tiles_skipped"], loss["tiles_skipped"]),
