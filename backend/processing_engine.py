@@ -530,6 +530,20 @@ def _run_comparison_processor(processor: str, geometry: dict, request: LotCompar
 
 
 
+MAX_DEM_SOURCE_PIXELS = 60_000_000
+
+
+def _validate_dem_source_pixel_budget(datasets) -> int:
+    """Bound total source tile footprint before rasterio.merge materializes a mosaic."""
+    total_pixels = sum(int(dataset.width) * int(dataset.height) for dataset in datasets)
+    if total_pixels > MAX_DEM_SOURCE_PIXELS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Las teselas DEM requieren {total_pixels:,} píxeles de origen; el límite por consulta es {MAX_DEM_SOURCE_PIXELS:,}. Reducí o dividí el AOI.",
+        )
+    return total_pixels
+
+
 DEM_PROVIDER = {
     "provider": "AWS Earth Search",
     "endpoint": "https://earth-search.aws.element84.com/v1/search",
@@ -651,6 +665,7 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                     "source": "Copernicus DEM GLO-30",
                     "message": "Las teselas encontradas no publican un asset de elevación accesible."
                 }
+            source_pixel_count = _validate_dem_source_pixel_budget(datasets)
             source_crs = datasets[0].crs
             mosaic, src_transform = merge(
                 datasets,
@@ -825,6 +840,7 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                 "catalog": {
                     "tiles_expected": tiles_expected,
                     "tiles_read": tiles_read,
+                    "source_pixel_count": source_pixel_count,
                     "tiles_skipped": tiles_skipped,
                     "pages_read": pages,
                     "has_more_tiles": has_more,
