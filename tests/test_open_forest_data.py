@@ -181,3 +181,26 @@ def test_hansen_treecover_uses_only_mapped_land_and_percent_range():
 
     valid = forest._hansen_valid_mask(values, geometry_mask, datamask, "treecover2000")
     assert valid.tolist() == [[True, True, False, False]]
+
+def test_forest_raster_window_limits_reject_oversized_reads():
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    import pytest
+
+    window = SimpleNamespace(width=2001, height=1000)
+    with pytest.raises(HTTPException) as exc:
+        forest._validate_raster_window_size(window)
+    assert exc.value.status_code == 413
+
+
+def test_forest_raster_window_limits_bound_cumulative_hansen_tiles():
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    import pytest
+
+    window = SimpleNamespace(width=1000, height=1000)
+    assert forest._validate_raster_window_size(window) == 1_000_000
+    with pytest.raises(HTTPException) as exc:
+        forest._validate_raster_window_size(window, total_pixels=1_100_000)
+    assert exc.value.status_code == 413
+\n
