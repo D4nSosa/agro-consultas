@@ -410,10 +410,7 @@ def test_dem_source_pixel_budget_rejects_large_mosaics_before_merge():
     from fastapi import HTTPException
     from backend.processing_engine import _validate_dem_source_pixel_budget
 
-    datasets = [
-        SimpleNamespace(width=3600, height=3600),
-        SimpleNamespace(width=3600, height=3600),
-    ]
+    datasets = [SimpleNamespace(width=3600, height=3600) for _ in range(5)]
     with pytest.raises(HTTPException) as exc:
         _validate_dem_source_pixel_budget(datasets)
     assert exc.value.status_code == 413
