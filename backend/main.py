@@ -407,6 +407,15 @@ def search_stac_catalog(req: STACSearchRequest):
         start_def, date_a_def, date_b_def = get_default_dates()
         s_date = req.startDate or start_def
         e_date = req.endDate or date_b_def
+        try:
+            start_day = datetime.date.fromisoformat(s_date)
+            end_day = datetime.date.fromisoformat(e_date)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="Fechas STAC inválidas. Usá el formato YYYY-MM-DD.")
+        if end_day < start_day:
+            raise HTTPException(status_code=422, detail="La fecha final STAC no puede ser anterior a la fecha inicial.")
+        if not math.isfinite(req.maxCloudCover) or not 0 <= req.maxCloudCover <= 100:
+            raise HTTPException(status_code=422, detail="La nubosidad máxima debe estar entre 0 y 100 por ciento.")
         geom_dict = get_geom_dict(req.geometry)
         validate_geometry_shape(geom_dict)
 
