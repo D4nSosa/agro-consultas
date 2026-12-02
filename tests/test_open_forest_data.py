@@ -134,18 +134,15 @@ def test_hansen_origins_distinguish_both_tiles_at_the_equator():
 
 
 def test_valid_data_mask_excludes_finite_nodata_and_non_finite_values():
-    class Band:
-        data = np.array([[1.0, 255.0], [np.nan, 3.0]])
-        mask = np.ma.array(data, mask=[[False, False], [False, True]])
-
-    valid = forest._valid_data_mask(Band(), nodata=255.0)
+    band = np.ma.array(
+        [[1.0, 255.0], [np.nan, 3.0]],
+        mask=[[False, False], [False, True]],
+    )
+    valid = forest._valid_data_mask(band, nodata=255.0)
     assert valid.tolist() == [[True, False], [False, False]]
 
 
 def test_valid_data_mask_keeps_zero_as_valid_when_nodata_is_not_zero():
-    class Band:
-        data = np.array([[0, 1]], dtype=np.uint8)
-        mask = np.ma.array(data, mask=[[False, False]])
-
-    valid = forest._valid_data_mask(Band(), nodata=255)
+    band = np.ma.array([[0, 1]], mask=[[False, False]], dtype=np.uint8)
+    valid = forest._valid_data_mask(band, nodata=255)
     assert valid.tolist() == [[True, True]]
