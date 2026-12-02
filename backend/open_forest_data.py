@@ -73,6 +73,21 @@ def _row_pixel_area_ha(transform, row: int) -> float:
     )
     return abs(area) / 10000.0
 
+def _valid_data_mask(band, nodata=None):
+    """Mask nodata sentinels and non-finite values even if GDAL omitted the mask."""
+    import numpy as np
+
+    valid = ~np.ma.getmaskarray(band)
+    values = np.asarray(band.data)
+    if np.issubdtype(values.dtype, np.number):
+        valid &= np.isfinite(values)
+    if nodata is not None:
+        if isinstance(nodata, float) and math.isnan(nodata):
+            valid &= ~np.isnan(values)
+        else:
+            valid &= values != nodata
+    return valid
+
 
 def _class_area_stats(values, mask, transform, classes, geometry=None, crs="EPSG:4326"):
     """Zonal class areas weighted by the fraction of each pixel inside the AOI.
@@ -180,8 +195,10 @@ def _read_hansen_layer(geometry, layer: str):
 
     loss_by_year: dict[int, dict[str, float]] = {}
     canopy_values = []
-    total_pixels = 0
+    valid_pixels = 0
+    loss_pixels = 0
     successful_tiles = 0
+    skipped_tiles = 0
     origins = _hansen_tile_origins(geometry.bounds)
     if len(origins) > 25:
         raise HTTPException(status_code=413, detail="El polígono cruza demasiadas teselas Hansen. Dividí el área para analizarla.")
@@ -208,40 +225,41 @@ def _read_hansen_layer(geometry, layer: str):
             aoi_raster = make_shape(projected)
             data, transform = raster_mask(dataset, [projected], crop=True, filled=False, all_touched=True)
             band = data[0]
-            valid_mask = ~np.ma.getmaskarray(band)
+            valid_mask = _valid_data_mask(band, dataset.nodata)
             if not np.any(valid_mask):
+                skipped_tiles += 1
                 continue
             successful_tiles += 1
             if layer == "treecover2000":
                 for row, col in zip(*np.where(valid_mask)):
                     value = float(band.data[row, col])
-                    if not math.isfinite(value):
-                        continue
                     x0, y0 = transform * (int(col), int(row))
                     x1, y1 = transform * (int(col) + 1, int(row) + 1)
                     pixel = make_box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
                     fraction = pixel.intersection(aoi_raster).area / pixel.area if pixel.area else 0
                     if fraction > 0:
                         canopy_values.append((value, min(1.0, fraction)))
-                        total_pixels += 1
+                        valid_pixels += 1
             elif layer == "lossyear":
                 for row, col in zip(*np.where(valid_mask)):
                     code = int(band.data[row, col])
-                    if not 1 <= code <= 25:
-                        continue
                     x0, y0 = transform * (int(col), int(row))
                     x1, y1 = transform * (int(col) + 1, int(row) + 1)
                     pixel = make_box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
                     fraction = pixel.intersection(aoi_raster).area / pixel.area if pixel.area else 0
                     if fraction <= 0:
                         continue
-                    total_pixels += 1
+                    valid_pixels += 1
+                    if not 1 <= code <= 25:
+                        continue
+                    loss_pixels += 1
                     year = 2000 + code
                     item = loss_by_year.setdefault(year, {"pixels": 0, "area_ha": 0.0})
                     item["pixels"] += 1
                     item["area_ha"] += _row_pixel_area_ha(transform, int(row)) * min(1.0, fraction)
         except Exception:
-            # Missing ocean/edge granules are skipped; the endpoint fails if none intersect.
+            # La cobertura parcial queda expuesta en el diagnóstico de teselas.
+            skipped_tiles += 1
             continue
         finally:
             if dataset is not None:
@@ -271,8 +289,16 @@ def _read_hansen_layer(geometry, layer: str):
         "median_percent": round(weighted_percentile(canopy_values, 50), 2) if canopy_values else None,
         "p90_percent": round(weighted_percentile(canopy_values, 90), 2) if canopy_values else None,
     }
-    return {"loss_by_year": dict(sorted(loss_by_year.items())), "tree_cover_2000": canopy,
-            "valid_pixels": total_pixels, "tiles_read": successful_tiles}
+    return {
+        "loss_by_year": dict(sorted(loss_by_year.items())),
+        "tree_cover_2000": canopy,
+        "valid_pixels": valid_pixels,
+        "loss_pixels": loss_pixels,
+        "tiles_read": successful_tiles,
+        "tiles_expected": len(origins),
+        "tiles_skipped": skipped_tiles,
+        "partial_coverage": skipped_tiles > 0,
+    }
 
 
 def _read_single_cog(geometry, url: str, band_index: int = 1):
@@ -288,7 +314,7 @@ def _read_single_cog(geometry, url: str, band_index: int = 1):
         data, transform = raster_mask(dataset, [projected], crop=True, filled=False, indexes=band_index, all_touched=True)
         band = data if data.ndim == 2 else data[0]
         values = band.data
-        mask = __import__("numpy").ma.getmaskarray(band)
+        mask = ~_valid_data_mask(band, dataset.nodata)
         return values, mask, transform, dataset.crs.to_string(), dataset.res
     finally:
         dataset.close()
@@ -310,7 +336,11 @@ def hansen_analyze(req: ForestLotRequest):
         "tree_cover_2000": canopy["tree_cover_2000"],
         "loss_by_year": loss["loss_by_year"],
         "valid_pixels": min(canopy["valid_pixels"], loss["valid_pixels"]),
+        "loss_pixels": loss["loss_pixels"],
         "tiles_read": min(canopy["tiles_read"], loss["tiles_read"]),
+        "tiles_expected": max(canopy["tiles_expected"], loss["tiles_expected"]),
+        "tiles_skipped": max(canopy["tiles_skipped"], loss["tiles_skipped"]),
+        "partial_coverage": canopy["partial_coverage"] or loss["partial_coverage"],
         "method": "Estadísticas zonales con fracción de área de cada píxel intersectada por el polígono.",
         "limitations": [
             "La pérdida es una perturbación de cobertura arbórea, no una clasificación automática de deforestación.",
