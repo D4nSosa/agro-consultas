@@ -630,8 +630,15 @@ def calculate_scaled_ndvi(red_dn, nir_dn, red_scale, red_offset, nir_scale, nir_
     """Calcula NDVI sobre reflectancia calibrada, no sobre DN enteros."""
     red_reflectance = float(red_dn) * float(red_scale) + float(red_offset)
     nir_reflectance = float(nir_dn) * float(nir_scale) + float(nir_offset)
+    if (
+        not math.isfinite(red_reflectance)
+        or not math.isfinite(nir_reflectance)
+        or red_reflectance <= 0
+        or nir_reflectance <= 0
+    ):
+        return None
     denominator = nir_reflectance + red_reflectance
-    if not math.isfinite(denominator) or abs(denominator) <= 1e-8:
+    if not math.isfinite(denominator) or denominator <= 1e-8:
         return None
     value = (nir_reflectance - red_reflectance) / denominator
     return value if math.isfinite(value) else None
@@ -921,7 +928,8 @@ def _process_cog_raster_ndvi_cropped_impl(
             valid = (
                 valid_red & valid_nir & (~scl_excluded) & (~qa_excluded) &
                 np.isfinite(red_reflectance) & np.isfinite(nir_reflectance) &
-                np.isfinite(denominator) & (np.abs(denominator) > 1e-8)
+                (red_reflectance > 0) & (nir_reflectance > 0) &
+                np.isfinite(denominator) & (denominator > 1e-8)
             )
 
             ndvi_array = np.full(red_data.shape, np.nan, dtype=np.float64)
