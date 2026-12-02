@@ -117,9 +117,12 @@ def test_class_area_stats_weights_partial_pixels_to_lot_intersection():
     stats, valid = forest._class_area_stats(
         values, mask, transform, {1}, geometry, "EPSG:4326"
     )
-    full_pixel_area = forest._row_pixel_area_ha(transform, 0)
+    from pyproj import Geod
+    full_pixel = box(-60.0, -30.01, -59.99, -30.0)
+    full_pixel_area_m2, _ = Geod(ellps="WGS84").geometry_area_perimeter(full_pixel)
+    full_pixel_area_ha = abs(full_pixel_area_m2) / 10000.0
     assert valid == 1
-    assert 0 < stats[1]["area_ha"] < full_pixel_area * 0.30
+    assert 0 < stats[1]["area_ha"] < full_pixel_area_ha * 0.30
 
 
 def test_hansen_tile_origins_support_single_tile_small_lot():
