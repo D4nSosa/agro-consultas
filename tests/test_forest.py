@@ -837,11 +837,12 @@ def test_change_detection_rejects_same_acquisition_date(monkeypatch):
 
 def test_change_detection_rejects_reversed_or_equal_requested_dates():
     from fastapi import HTTPException
+    import backend.main as forest_backend
 
     for date_a, date_b in (("2025-02-01", "2025-01-01"), ("2025-01-01", "2025-01-01")):
         with pytest.raises(HTTPException) as exc:
-            calculate_change_detection(
-                ChangeDetectionRequest(
+            forest_backend.calculate_change_detection(
+                forest_backend.ChangeDetectionRequest(
                     geometry=SAMPLE_POLYGON_GEOMETRY,
                     dateA=date_a,
                     dateB=date_b,
