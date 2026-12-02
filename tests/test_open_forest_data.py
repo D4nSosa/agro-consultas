@@ -146,3 +146,22 @@ def test_valid_data_mask_keeps_zero_as_valid_when_nodata_is_not_zero():
     band = np.ma.array([[0, 1]], mask=[[False, False]], dtype=np.uint8)
     valid = forest._valid_data_mask(band, nodata=255)
     assert valid.tolist() == [[True, True]]
+
+
+
+def test_hansen_lossyear_keeps_zero_as_valid_no_loss_and_excludes_water_and_nodata():
+    values = np.array([[0, 1, 0, 255]], dtype=np.uint8)
+    geometry_mask = np.array([[False, False, False, False]])
+    datamask = np.array([[1, 1, 2, 0]], dtype=np.uint8)
+
+    valid = forest._hansen_valid_mask(values, geometry_mask, datamask, "lossyear")
+    assert valid.tolist() == [[True, True, False, False]]
+
+
+def test_hansen_treecover_uses_only_mapped_land_and_percent_range():
+    values = np.array([[0, 100, 101, 50]], dtype=np.uint8)
+    geometry_mask = np.array([[False, False, False, True]])
+    datamask = np.array([[1, 1, 1, 1]], dtype=np.uint8)
+
+    valid = forest._hansen_valid_mask(values, geometry_mask, datamask, "treecover2000")
+    assert valid.tolist() == [[True, True, False, False]]
