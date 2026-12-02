@@ -758,9 +758,9 @@ def historical_fires(payload: dict):
         raise HTTPException(status_code=503, detail="El histórico NASA FIRMS no está configurado: falta FIRMS_MAP_KEY en el servidor.")
 
     geometry_data = payload.get("geometry") if isinstance(payload, dict) else None
-    if geometry_data and geometry_data.get("type") == "Feature":
+    if isinstance(geometry_data, dict) and geometry_data.get("type") == "Feature":
         geometry_data = geometry_data.get("geometry")
-    if not geometry_data or geometry_data.get("type") not in ("Polygon", "MultiPolygon"):
+    if not isinstance(geometry_data, dict) or geometry_data.get("type") not in ("Polygon", "MultiPolygon"):
         raise HTTPException(status_code=400, detail="Seleccioná un lote Polygon o MultiPolygon para consultar el histórico.")
     try:
         from backend.geometry_validation import validate_aoi
