@@ -419,6 +419,9 @@ def gfw_drivers_analyze(req: ForestLotRequest):
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"No se pudo leer el COG público de drivers GFW/WRI: {exc}")
     total_ha = sum(item["area_ha"] for item in stats.values())
+    from backend.geometry_validation import geodesic_area_ha
+    aoi_area_ha = geodesic_area_ha(geometry)
+    coverage_percent = round(min(100.0, total_ha * 100.0 / aoi_area_ha), 2) if aoi_area_ha else None
     drivers = [
         {"code": code, "driver": DRIVER_CLASSES[code], "pixels": item["pixels"],
          "area_ha": item["area_ha"],
@@ -435,6 +438,9 @@ def gfw_drivers_analyze(req: ForestLotRequest):
         "period": "2001–2025",
         "resolution": "0.01° (approximately 1 km)",
         "valid_pixels": valid,
+        "area_ha_aoi": round(aoi_area_ha, 4),
+        "valid_area_ha": round(total_ha, 4),
+        "valid_area_percent": coverage_percent,
         "area_ha_total": round(total_ha, 4),
         "area_method": "Área ponderada por fracción de intersección píxel-polígono; no suma píxeles completos.",
         "drivers": drivers,
@@ -458,6 +464,9 @@ def jrc_analyze(req: ForestLotRequest):
         forest_ha = forest_stats[1]["area_ha"]
         nonforest_ha = forest_stats[0]["area_ha"]
         total_ha = forest_ha + nonforest_ha
+        from backend.geometry_validation import geodesic_area_ha
+        aoi_area_ha = geodesic_area_ha(geometry)
+        coverage_percent = round(min(100.0, total_ha * 100.0 / aoi_area_ha), 2) if aoi_area_ha else None
         forest_pixels = forest_stats[1]["pixels"]
     except HTTPException:
         raise
@@ -472,6 +481,9 @@ def jrc_analyze(req: ForestLotRequest):
         "reference_year": 2020,
         "resolution": "10 m (aproximada en el ecuador; grilla armonizada)",
         "valid_pixels": valid,
+        "area_ha_aoi": round(aoi_area_ha, 4),
+        "valid_area_ha": round(total_ha, 4),
+        "valid_area_percent": coverage_percent,
         "forest_pixels": forest_pixels,
         "forest_area_ha": forest_ha,
         "nonforest_area_ha": nonforest_ha,
