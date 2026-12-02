@@ -66,7 +66,7 @@ test('catalog scenes without processed NDVI remain scene-identified, not analyze
   const result = detectChanges(a, b, geometry);
 
   assert.equal(result.status, 'SCENE_IDENTIFIED');
-  assert.equal(result.classification, 'PENDIENTE_PROCESAMIENTO_RASTER');
+  assert.equal(result.classification, 'ESCENA_SIN_NDVI_PROCESADO');
   assert.equal(result.breakdown.decrease.percent, 'N/D');
 });
 
