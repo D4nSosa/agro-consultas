@@ -172,3 +172,16 @@ def test_noise_lut_rejects_non_finite_or_non_monotonic_grid():
     import pytest
     with pytest.raises(ValueError, match="monótona"):
         parse_noise_lut(xml)
+
+
+
+def test_sentinel1_assets_reject_http_and_local_file_schemes():
+    import pytest
+    from backend.sentinel1_calibration import _raster_path, _fetch_annotation
+
+    with pytest.raises(ValueError, match="HTTPS o S3"):
+        _raster_path("file:///etc/passwd")
+    with pytest.raises(ValueError, match="HTTPS o S3"):
+        _raster_path("http://example.test/measurement.tif")
+    with pytest.raises(ValueError, match="HTTPS o S3"):
+        _fetch_annotation("http://example.test/calibration.xml")
