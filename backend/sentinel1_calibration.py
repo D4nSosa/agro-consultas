@@ -133,7 +133,9 @@ def _raster_path(href):
 
 def _sample_source_coordinates(gcps, xs, ys):
     from rasterio.transform import GCPTransformer
-    with GCPTransformer(gcps, tps=True) as transformer:
+    # Rasterio 1.3.10 supports the polynomial GCP transformer through this
+    # constructor. Do not pass the newer/unsupported TPS keyword here.
+    with GCPTransformer(gcps) as transformer:
         rows, cols = transformer.rowcol(xs, ys, op=lambda value: value)
     return np.asarray(rows, dtype=np.float64), np.asarray(cols, dtype=np.float64)
 
