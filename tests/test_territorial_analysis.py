@@ -203,3 +203,23 @@ def test_gaez_nodata_is_not_reported_as_zero_suitability(monkeypatch):
     assert detail["code"] == "GAEZ_NO_VALID_PIXELS"
     assert "no significa aptitud cero" in detail["message"]
     assert detail["alternatives"][0]["period"] == "HP0120"
+
+def test_gaez_rejects_self_intersecting_geometry_without_silent_repair():
+    invalid_bowtie = {
+        "type": "Polygon",
+        "coordinates": [[
+            [-60.0, -30.0], [-59.98, -29.98], [-60.0, -29.98],
+            [-59.98, -30.0], [-60.0, -30.0]
+        ]]
+    }
+    response = client.post("/api/territorial/gaez/analyze", json={
+        "geometry": invalid_bowtie,
+        "mapset_code": "RES05-SIX",
+        "crop": "MZE",
+        "period": "HP0120",
+        "climate_data_source": "AgERA5",
+        "ssp": "HIST",
+        "input_level": "LRLM",
+    })
+    assert response.status_code == 422
+    assert "no se modificó automáticamente" in response.json()["detail"]
