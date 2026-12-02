@@ -48,26 +48,12 @@ class LotDatasetRequest(BaseModel):
 
 
 def _polygon(geometry: dict[str, Any]):
+    from backend.geometry_validation import validate_aoi
+
     try:
-        geom = shape(geometry)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"GeoJSON inválido: {exc}")
-    if geom.geom_type not in ("Polygon", "MultiPolygon"):
-        raise HTTPException(status_code=422, detail="El análisis requiere un polígono o multipolígono.")
-    if geom.is_empty:
-        raise HTTPException(status_code=400, detail="La geometría está vacía.")
-    if not geom.is_valid:
-        reason = explain_validity(geom)
-        raise HTTPException(
-            status_code=422,
-            detail=f"Geometría inválida; no se modificó automáticamente: {reason}",
-        )
-    minx, miny, maxx, maxy = geom.bounds
-    if minx < -180 or maxx > 180 or miny < -90 or maxy > 90:
-        raise HTTPException(status_code=400, detail="Las coordenadas deben estar en WGS84 (EPSG:4326).")
-    if geom.area <= 0:
-        raise HTTPException(status_code=400, detail="El polígono no tiene superficie.")
-    return geom
+        return validate_aoi(geometry, allowed_types=("Polygon", "MultiPolygon"))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 def _read_excel_catalog():
