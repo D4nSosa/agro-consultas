@@ -1507,6 +1507,13 @@ def calculate_change_detection(req: ChangeDetectionRequest):
         start_def, date_a_def, date_b_def = get_default_dates()
         dA = req.dateA or date_a_def
         dB = req.dateB or date_b_def
+        try:
+            date_a_value = datetime.date.fromisoformat(dA)
+            date_b_value = datetime.date.fromisoformat(dB)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="Fechas de comparación inválidas. Usá el formato YYYY-MM-DD.")
+        if date_b_value <= date_a_value:
+            raise HTTPException(status_code=422, detail="La fecha B debe ser posterior a la fecha A.")
 
         geom_dict = get_geom_dict(req.geometry)
         geom_shape = validate_geometry_shape(geom_dict)
@@ -1537,8 +1544,21 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                 geometry=req.geometry, date=dB, collection=collection
             ))
             if candidate_a.get("status") == "REAL" and candidate_b.get("status") == "REAL":
-                ndvi_resA, ndvi_resB = candidate_a, candidate_b
-                break
+                try:
+                    actual_a = datetime.date.fromisoformat(str(candidate_a.get("date", ""))[:10])
+                    actual_b = datetime.date.fromisoformat(str(candidate_b.get("date", ""))[:10])
+                except (TypeError, ValueError):
+                    actual_a = actual_b = None
+                if actual_a is not None and actual_b is not None and actual_b > actual_a:
+                    ndvi_resA, ndvi_resB = candidate_a, candidate_b
+                    break
+                attempts.append({
+                    "collection": collection,
+                    "status": "NON_TEMPORAL_PAIR",
+                    "message": "Las dos consultas resolvieron a la misma fecha de adquisición o a fechas fuera de orden; no se calcula un cambio temporal.",
+                    "dateA": candidate_a.get("date"),
+                    "dateB": candidate_b.get("date"),
+                })
 
         if ndvi_resA and ndvi_resB and ndvi_resA.get("status") == "REAL" and ndvi_resB.get("status") == "REAL":
             statsA = ndvi_resA.get("stats", {})
