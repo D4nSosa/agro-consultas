@@ -1293,6 +1293,13 @@ def _masked_array_to_float32(values):
         data[mask] = np.nan
     return data
 
+def _common_valid_reflectance_mask(base_mask, quality_clear, arrays):
+    """Keep only pixels with finite, positive calibrated reflectance in every band."""
+    valid = (~base_mask) & quality_clear
+    for values in arrays.values():
+        valid &= np.isfinite(values) & (values > 0)
+    return valid
+
 def _process_spectral_scene(candidate, geom_shape, requested_indices):
     """Calcula índices sobre reflectancia calibrada y una máscara QA alineada."""
     import numpy as np
@@ -1403,9 +1410,7 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
             clear = np.isin(quality.astype("int16"), [2, 4, 5, 6])
         else:
             clear = np.vectorize(is_landsat_qa_pixel_clear, otypes=[bool])(quality)
-        common_valid = (~base_mask) & clear
-        for array in arrays.values():
-            common_valid &= np.isfinite(array)
+        common_valid = _common_valid_reflectance_mask(base_mask, clear, arrays)
 
         surfaces = {}
         results = {
