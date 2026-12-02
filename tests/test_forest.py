@@ -893,3 +893,17 @@ def test_sentinel2_asset_allowlist_rejects_untrusted_or_non_cog_urls(href):
 
     with pytest.raises(ValueError):
         forest_backend._validate_earth_search_sentinel2_asset(href)
+
+def test_spectral_raster_window_limit_rejects_oversized_reads(monkeypatch):
+    import pytest
+    from rasterio import features
+    from rasterio.windows import Window
+    from backend.main import _validate_spectral_window
+
+    monkeypatch.setattr(
+        features, "geometry_window",
+        lambda _dataset, _shapes: Window(0, 0, 2001, 1000),
+    )
+    with pytest.raises(ValueError, match="2,001,000"):
+        _validate_spectral_window(object(), {}, "RED")
+\n
