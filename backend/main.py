@@ -87,14 +87,20 @@ def _get_planetary_computer_sas_token():
 
 
 def _sign_planetary_computer_asset(href):
-    """Firma únicamente assets Landsat alojados en el contenedor público documentado."""
+    """Firma únicamente assets HTTPS del contenedor Landsat documentado."""
     if not href:
-        return href
+        raise ValueError("El catálogo no publicó una URL para el asset Landsat requerido.")
     parsed = urllib.parse.urlparse(href)
-    if parsed.netloc != "landsateuwest.blob.core.windows.net" or not parsed.path.startswith("/landsat-c2/"):
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != "landsateuwest.blob.core.windows.net"
+        or not parsed.path.startswith("/landsat-c2/")
+    ):
+        raise ValueError("El asset Landsat está fuera del contenedor público autorizado.")
+    if "sig=" in parsed.query:
         return href
     token = _get_planetary_computer_sas_token()
-    separator = "&" if "?" in href else "?"
+    separator = "&" if parsed.query else "?"
     return f"{href}{separator}{token}"
 
 
