@@ -1163,9 +1163,9 @@ function createSingleRecommendationCardHtml(c) {
   ].join(" · ");
   const climateRequirementSummary = [
     typeof climateReq.temperaturaMin === 'number' && Number.isFinite(climateReq.temperaturaMin) && typeof climateReq.temperaturaMax === 'number' && Number.isFinite(climateReq.temperaturaMax)
-      ? `Temperatura: ${climateReq.temperaturaMin}–${climateReq.temperaturaMax} °C` : null,
+      ? `Temperatura: ${escapeHTML(climateReq.temperaturaMin)}–${escapeHTML(climateReq.temperaturaMax)} °C` : null,
     typeof climateReq.precipitacionMin === 'number' && Number.isFinite(climateReq.precipitacionMin)
-      ? `Precipitación mínima: ${climateReq.precipitacionMin} mm/año` : null
+      ? `Precipitación mínima: ${escapeHTML(climateReq.precipitacionMin)} mm/año` : null
   ].filter(Boolean).join(" · ") || "Requerimientos climáticos no especificados en la ficha";
 
   if (currentViewMode === 'simple') {
