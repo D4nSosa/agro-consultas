@@ -123,6 +123,18 @@ def _cache_put(key: str, payload: dict):
         _CACHE[key] = {"payload": payload, "created": now, "expires": now + CACHE_TTL_SECONDS}
 
 
+class _RejectSTACRedirects(urllib.request.HTTPRedirectHandler):
+    """Do not let a trusted STAC endpoint redirect server-side requests elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_stac_request(request, timeout: float):
+    opener = urllib.request.build_opener(_RejectSTACRedirects)
+    return opener.open(request, timeout=timeout)
+
+
 def _read_stac_page(provider: dict, body: dict, timeout: float = 25) -> dict:
     request = urllib.request.Request(
         provider["endpoint"],
@@ -134,7 +146,7 @@ def _read_stac_page(provider: dict, body: dict, timeout: float = 25) -> dict:
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _open_stac_request(request, timeout=timeout) as response:
         raw = response.read(8_000_001)
     if len(raw) > 8_000_000:
         raise ValueError("El catálogo devolvió más de 8 MB en una página.")
@@ -167,7 +179,7 @@ def _read_stac_next_page(provider: dict, link: dict, timeout: float = 25) -> dic
     if data is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(target, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _open_stac_request(request, timeout=timeout) as response:
         raw = response.read(8_000_001)
     if len(raw) > 8_000_000:
         raise ValueError("El catálogo devolvió más de 8 MB en una página.")
