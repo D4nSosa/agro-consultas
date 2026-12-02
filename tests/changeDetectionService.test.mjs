@@ -23,6 +23,7 @@ function observation(productId, matrix, extra = {}) {
       crs: 'EPSG:32621',
       transform: [10, 0, 500000, 0, -10, 7000000],
       roiPixelCount: 4,
+      aoiCoveragePercent: 100,
       sampleCount: 3,
       ...extra
     }
@@ -76,4 +77,16 @@ test('forest report escapes user-controlled HTML before rendering', () => {
     report.escapeHtml('<script>alert("x")</script> &'),
     '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp;'
   );
+});
+
+
+
+test('paired coverage accounts for incomplete STAC scene footprints', () => {
+  const a = observation('scene-a', [[0.1, 0.2], [0.3, null]], { aoiCoveragePercent: 80 });
+  const b = observation('scene-b', [[0.3, 0.2], [0.1, null]], { aoiCoveragePercent: 90 });
+  const result = detectChanges(a, b, geometry);
+
+  assert.equal(result.sceneCoveragePercent, 80);
+  assert.equal(result.validPairCoveragePercent, 60);
+  assert.ok(Math.abs(result.observedAreaHa - result.totalAreaHa * 0.6) < 0.01);
 });
