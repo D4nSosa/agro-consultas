@@ -212,8 +212,10 @@ def _hansen_tile_bbox(x: int, y: int, hemisphere: str):
 
 def _read_hansen_layer(geometry, layer: str):
     import numpy as np
+    from pyproj import Geod
     from rasterio.mask import raster_geometry_mask
 
+    geod = Geod(ellps="WGS84")
     loss_by_year: dict[int, dict[str, float]] = {}
     canopy_values = []
     valid_pixels = 0
@@ -283,7 +285,7 @@ def _read_hansen_layer(geometry, layer: str):
                     overlap = pixel.intersection(aoi_raster)
                     if overlap.is_empty:
                         continue
-                    overlap_area_m2, _ = __import__("pyproj").Geod(ellps="WGS84").geometry_area_perimeter(overlap)
+                    overlap_area_m2, _ = geod.geometry_area_perimeter(overlap)
                     overlap_area_ha = abs(overlap_area_m2) / 10000.0
                     if overlap_area_ha <= 0:
                         continue
