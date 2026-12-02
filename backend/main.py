@@ -1585,9 +1585,22 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                     default=0,
                 )
                 valid_pair_pixels = int(len(valid_diffs))
+                scene_coverage_values = [
+                    statsA.get("aoiCoveragePercent"),
+                    statsB.get("aoiCoveragePercent"),
+                ]
+                scene_coverage_available = all(
+                    isinstance(value, (int, float)) and math.isfinite(value) and 0 <= value <= 100
+                    for value in scene_coverage_values
+                )
+                scene_coverage_pct = (
+                    min(scene_coverage_values) if scene_coverage_available else None
+                )
                 valid_pair_coverage_pct = (
-                    min(100.0, round(valid_pair_pixels * 100.0 / roi_pixel_count, 1))
-                    if roi_pixel_count else None
+                    min(100.0, round(
+                        scene_coverage_pct * valid_pair_pixels / roi_pixel_count, 1
+                    ))
+                    if roi_pixel_count and scene_coverage_pct is not None else None
                 )
                 observed_area_ha = (
                     round(area_ha * valid_pair_coverage_pct / 100.0, 2)
@@ -1645,6 +1658,7 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                     "unobservedAreaHa": unobserved_area_ha,
                     "validPairPixels": valid_pair_pixels,
                     "roiPixelCount": roi_pixel_count or None,
+                    "sceneCoveragePercent": scene_coverage_pct,
                     "validPairCoveragePercent": valid_pair_coverage_pct,
                     "areaMethod": (
                         "Prorrateo por proporción de píxeles válidos pareados respecto del ROI; "
@@ -1678,6 +1692,7 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                     "limitations": list(dict.fromkeys(
                         (ndvi_resA.get("limitations") or []) + (ndvi_resB.get("limitations") or []) + [
                             "Los porcentajes de cambio se calculan sobre píxeles válidos pareados, no sobre píxeles sin observación.",
+                            "La cobertura pareada combina la intersección de las huellas STAC con la proporción de píxeles válidos; si falta la huella de una escena no se informa superficie observada.",
                             "Las hectáreas por clase se limitan al área observada según la proporción de píxeles pareados válidos; el resto del lote se informa como no observado.",
                             "El umbral de ±0,15 NDVI agrupa diferencias por píxel con fines descriptivos; no es un umbral de significancia estadística ni está calibrado para una especie o región.",
                         ]
