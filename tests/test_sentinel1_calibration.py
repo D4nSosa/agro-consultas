@@ -185,3 +185,16 @@ def test_sentinel1_assets_reject_http_and_local_file_schemes():
         _raster_path("http://example.test/measurement.tif")
     with pytest.raises(ValueError, match="HTTPS o S3"):
         _fetch_annotation("http://example.test/calibration.xml")
+
+
+
+def test_sentinel1_assets_are_restricted_to_the_authorized_public_bucket():
+    import pytest
+    from backend.sentinel1_calibration import _raster_path, _fetch_annotation
+
+    allowed = "https://sentinel-s1-l1c.s3.eu-central-1.amazonaws.com/path/measurement.tif"
+    assert _raster_path(allowed) == allowed
+    with pytest.raises(ValueError, match="HTTPS o S3"):
+        _raster_path("https://example.test/measurement.tif")
+    with pytest.raises(ValueError, match="bucket Sentinel-1 autorizado"):
+        _fetch_annotation("s3://unrelated-bucket/annotation.xml")
