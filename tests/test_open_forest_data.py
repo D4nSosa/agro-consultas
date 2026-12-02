@@ -80,13 +80,17 @@ def test_hansen_endpoint_returns_source_period_and_limits(monkeypatch):
         {"loss_by_year": {2024: {"pixels": 2, "area_ha": 0.18}},
          "tree_cover_2000": {"pixel_count": 3, "mean_percent": 65.0,
                              "median_percent": 60.0, "p90_percent": 90.0},
-         "valid_pixels": 3, "tiles_read": 1}
+         "valid_pixels": 3, "loss_pixels": 2, "tiles_read": 1,
+         "tiles_expected": 1, "tiles_skipped": 0, "partial_coverage": False}
     ))
     response = client.post("/api/territorial/forest/hansen/analyze", json={"geometry": POLYGON})
     assert response.status_code == 200
     payload = response.json()
     assert payload["loss_by_year"]["2024"]["area_ha"] == 0.18
     assert payload["tree_cover_2000"]["mean_percent"] == 65.0
+    assert payload["valid_pixels"] == 3
+    assert payload["loss_pixels"] == 2
+    assert payload["partial_coverage"] is False
     assert any("plantaciones" in item for item in payload["limitations"])
 
 
@@ -126,3 +130,22 @@ def test_hansen_origins_distinguish_both_tiles_at_the_equator():
     origins = forest._hansen_tile_origins((-60.1, -0.1, -60.05, 0.1))
     assert (-70, 0, "S") in origins
     assert (-70, 0, "N") in origins
+
+
+
+def test_valid_data_mask_excludes_finite_nodata_and_non_finite_values():
+    class Band:
+        data = np.array([[1.0, 255.0], [np.nan, 3.0]])
+        mask = np.ma.array(data, mask=[[False, False], [False, True]])
+
+    valid = forest._valid_data_mask(Band(), nodata=255.0)
+    assert valid.tolist() == [[True, False], [False, False]]
+
+
+def test_valid_data_mask_keeps_zero_as_valid_when_nodata_is_not_zero():
+    class Band:
+        data = np.array([[0, 1]], dtype=np.uint8)
+        mask = np.ma.array(data, mask=[[False, False]])
+
+    valid = forest._valid_data_mask(Band(), nodata=255)
+    assert valid.tolist() == [[True, True]]
