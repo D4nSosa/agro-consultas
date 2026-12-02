@@ -1120,10 +1120,15 @@ def calculate_ndvi(req: NDVIAnalysisRequest):
             desc = "La respuesta espectral NDVI es muy baja; puede corresponder a suelo, agua, cobertura escasa u otras condiciones."
 
         collection = selected_product.get("collection")
+        aoi_coverage_percent = _scene_aoi_coverage_percent(
+            geom_shape, selected_product.get("geometry")
+        )
+        selected_stats["aoiCoveragePercent"] = aoi_coverage_percent
         quality_mask_type = selected_stats.get("qualityMaskType")
         limitations = [
             "NDVI es un índice espectral; no mide directamente biomasa, rendimiento, sanidad ni humedad del suelo.",
-            "El resultado resume únicamente los píxeles válidos dentro de la geometría consultada."
+            "El resultado resume únicamente los píxeles válidos dentro de la geometría consultada.",
+            "La cobertura de la escena sobre el AOI se calcula por intersección de geometrías STAC; no se presupone cobertura completa del lote."
         ]
         if collection == "landsat-c2-l2":
             limitations.append("Se enmascaran bits QA_PIXEL 0–5; QA_RADSAT no se aplica en esta versión.")
@@ -2014,6 +2019,28 @@ def calculate_shapely_area(geom_shape):
         raise ValueError(
             f"No se pudo calcular el área geodésica WGS84: {type(exc).__name__}"
         ) from exc
+
+
+def _scene_aoi_coverage_percent(aoi_geometry, scene_geojson):
+    """Geodesic percentage of the requested AOI intersected by a STAC scene footprint."""
+    if not isinstance(scene_geojson, dict):
+        return None
+    try:
+        scene_geometry = shape(scene_geojson)
+        if scene_geometry.is_empty or not scene_geometry.is_valid:
+            return None
+        if aoi_geometry.geom_type == "Point":
+            return 100.0 if scene_geometry.covers(aoi_geometry) else 0.0
+        aoi_area = calculate_shapely_area(aoi_geometry)
+        if aoi_area <= 0:
+            return None
+        intersection = aoi_geometry.intersection(scene_geometry)
+        if intersection.is_empty:
+            return 0.0
+        intersection_area = calculate_shapely_area(intersection)
+        return round(min(100.0, max(0.0, intersection_area * 100.0 / aoi_area)), 1)
+    except Exception:
+        return None
 
 
 # Public FAO GAEZ v5 and Global Forest Watch lot-level analysis endpoints.
