@@ -27,7 +27,7 @@ HANSEN_BASE = "https://storage.googleapis.com/earthenginepartners-hansen/GFC-202
 HANSEN_VERSION = "GFC-2025-v1.13"
 GFW_DRIVERS_COG = "https://data.source.coop/epoch/global-forest-loss-drivers/v1_3/drivers_forest_loss_1km_2001_2025_v1_3.tif"
 JRC_COG = "https://data.source.coop/epoch/jrc-global-forest-cover-2020/v4/JRC_GFC2020_V4_COG.tif"
-MAX_RASTER_WINDOW_PIXELS = 2_000_000
+MAX_RASTER_WINDOW_PIXELS = 500_000
 
 
 def _validate_raster_window_size(window, total_pixels: int | None = None) -> int:
