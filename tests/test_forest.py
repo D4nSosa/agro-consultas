@@ -806,3 +806,43 @@ def test_ndvi_exact_product_id_uses_only_its_requested_acquisition_date(monkeypa
 
     assert result["status"] == "REAL"
     assert captured == {"start": "2025-12-31", "end": "2025-12-31"}
+
+
+
+def test_change_detection_rejects_same_acquisition_date(monkeypatch):
+    import backend.main as forest_backend
+
+    def fake_calculate_ndvi(req):
+        return {
+            "status": "REAL",
+            "date": "2025-01-10",
+            "collection": req.collection,
+            "sensor": "sentinel-2" if req.collection == "sentinel-2-l2a" else "landsat-9",
+            "stats": {"mean": 0.5},
+        }
+
+    monkeypatch.setattr(forest_backend, "calculate_ndvi", fake_calculate_ndvi)
+    result = forest_backend.calculate_change_detection(
+        forest_backend.ChangeDetectionRequest(
+            geometry=SAMPLE_POLYGON_GEOMETRY,
+            dateA="2025-01-15",
+            dateB="2025-01-30",
+        )
+    )
+    assert result["status"] == "UNAVAILABLE"
+    assert any(item["status"] == "NON_TEMPORAL_PAIR" for item in result["attempts"])
+
+
+def test_change_detection_rejects_reversed_or_equal_requested_dates():
+    from fastapi import HTTPException
+
+    for date_a, date_b in (("2025-02-01", "2025-01-01"), ("2025-01-01", "2025-01-01")):
+        with pytest.raises(HTTPException) as exc:
+            calculate_change_detection(
+                ChangeDetectionRequest(
+                    geometry=SAMPLE_POLYGON_GEOMETRY,
+                    dateA=date_a,
+                    dateB=date_b,
+                )
+            )
+        assert exc.value.status_code == 422
