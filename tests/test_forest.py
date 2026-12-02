@@ -303,9 +303,9 @@ def test_stac_search_uses_exact_geometry_and_preserves_band_radiometry(monkeypat
             "eo:cloud_cover": 0.01
         },
         "assets": {
-            "red": {"href": "https://example.test/red.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1, "spatial_resolution": 10}]},
-            "nir": {"href": "https://example.test/nir.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1, "spatial_resolution": 10}]},
-            "scl": {"href": "https://example.test/scl.tif"}
+            "red": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/red.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1, "spatial_resolution": 10}]},
+            "nir": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/nir.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1, "spatial_resolution": 10}]},
+            "scl": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/scl.tif"}
         }
     }
 
@@ -527,11 +527,11 @@ def test_planetary_computer_landsat_assets_are_signed_with_cached_public_sas_tok
     second = forest_backend._sign_planetary_computer_asset(
         "https://landsateuwest.blob.core.windows.net/landsat-c2/level-2/test/SR_B5.TIF"
     )
-    untouched = forest_backend._sign_planetary_computer_asset("https://example.test/other.tif")
+    with pytest.raises(ValueError, match="fuera del contenedor público autorizado"):
+        forest_backend._sign_planetary_computer_asset("https://example.test/other.tif")
 
     assert first.endswith("?se=2030-01-01T00%3A00%3A00Z&sp=rl&sig=test")
     assert second.endswith("?se=2030-01-01T00%3A00%3A00Z&sp=rl&sig=test")
-    assert untouched == "https://example.test/other.tif"
     assert len(calls) == 1
     assert "api/sas/v1/token/landsateuwest/landsat-c2" in calls[0]
 
@@ -767,9 +767,9 @@ def test_ndvi_exact_product_id_uses_only_its_requested_acquisition_date(monkeypa
         "collection": "sentinel-2-l2a",
         "geometry": SAMPLE_POLYGON_GEOMETRY,
         "assets": {
-            "red": "https://example.test/red.tif",
-            "nir": "https://example.test/nir.tif",
-            "scl": "https://example.test/scl.tif",
+            "red": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/red.tif",
+            "nir": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/nir.tif",
+            "scl": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/scl.tif",
             "redScale": 0.0001,
             "redOffset": 0.0,
             "nirScale": 0.0001,
