@@ -12,6 +12,12 @@ export class ForestTimeline {
     this.dateB = null;
   }
 
+  escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>\"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;'
+    })[char]);
+  }
+
   setTimelineData(items, defaultDateA, defaultDateB) {
     this.timelineData = items || [];
     if (defaultDateA) this.dateA = defaultDateA;
@@ -48,11 +54,11 @@ export class ForestTimeline {
           return `
             <div class="card timeline-card" style="padding: 12px; border-radius: 8px; min-width:0; overflow-wrap:anywhere;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                <strong style="font-size: 0.9rem;">📅 ${item.date}</strong>
+                <strong style="font-size: 0.9rem;">📅 ${this.escapeHtml(item.date)}</strong>
               </div>
-              ${preview ? `<img loading="lazy" src="${preview}" alt="Vista previa de escena Sentinel-2 ${item.date}" style="display:block;width:100%;max-height:170px;object-fit:contain;border-radius:6px;margin:6px 0">` : `<div style="font-size:.75rem;color:var(--texto-secundario);padding:12px 0">El catálogo no entregó una miniatura para esta escena.</div>`}
-              <div style="font-size: 0.82rem; margin-top: 4px;">☁️ Nubosidad: <strong>${typeof item.cloudCover === 'number' ? item.cloudCover + '%' : 'No informada'}</strong></div>
-              <div style="font-size: 0.75rem; color: var(--texto-secundario); margin-top: 4px; word-break: break-all;">🆔 ${item.product}</div>
+              ${preview ? `<img loading="lazy" src="${this.escapeHtml(preview)}" alt="Vista previa de escena Sentinel-2 ${this.escapeHtml(item.date)}" style="display:block;width:100%;max-height:170px;object-fit:contain;border-radius:6px;margin:6px 0">` : `<div style="font-size:.75rem;color:var(--texto-secundario);padding:12px 0">El catálogo no entregó una miniatura para esta escena.</div>`}
+              <div style="font-size: 0.82rem; margin-top: 4px;">☁️ Nubosidad: <strong>${this.escapeHtml(typeof item.cloudCover === 'number' ? item.cloudCover + '%' : 'No informada')}</strong></div>
+              <div style="font-size: 0.75rem; color: var(--texto-secundario); margin-top: 4px; word-break: break-all;">🆔 ${this.escapeHtml(item.product)}</div>
             </div>
           `;
         }).join('')}
