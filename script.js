@@ -1236,7 +1236,7 @@ function createSingleRecommendationCardHtml(c) {
         <div class="crop-grid-details" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;font-size:.82rem;">
           <div style="background:rgba(0,0,0,.02);padding:10px;border-radius:6px;border:1px solid var(--borde-suave);">
             <strong>🧪 Requerimientos edáficos del cultivo</strong>
-            <div>pH requerido: ${phRequired}</div>
+            <div>pH requerido: ${escapeHTML(phRequired)}</div>
             <div>Textura: ${Array.isArray(soilReq.texturas) && soilReq.texturas.length ? soilReq.texturas.join(", ") : "No especificada"}</div>
             <div>Drenaje: ${Array.isArray(soilReq.drenaje) && soilReq.drenaje.length ? soilReq.drenaje.join(", ") : "No especificado"}</div>
           </div>
