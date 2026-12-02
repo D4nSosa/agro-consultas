@@ -1602,6 +1602,7 @@ def calculate_change_detection(req: ChangeDetectionRequest):
         # Ambas fechas deben usar el mismo sensor/colección: nunca mezclar S2 y Landsat en una comparación.
         ndvi_resA = None
         ndvi_resB = None
+        attempts = []
         for collection in collections_to_try:
             candidate_a = calculate_ndvi(NDVIAnalysisRequest(
                 geometry=req.geometry, date=dA, collection=collection
@@ -1865,6 +1866,8 @@ def calculate_change_detection(req: ChangeDetectionRequest):
             },
             "disclaimer": "No se fabrican variaciones espectrales ni hectáreas sin observaciones de píxeles comparables."
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error en detección de cambios: {str(e)}")
 
@@ -2091,9 +2094,10 @@ def get_sar_analysis(req: SARAnalysisRequest):
 def run_full_forest_analysis_endpoint(req: ChangeDetectionRequest):
     """Endpoint unificado que ejecuta búsqueda STAC y evaluación de trazabilidad"""
     start_def, date_a_def, date_b_def = get_default_dates()
+    dA = req.dateA or date_a_def
     dB = req.dateB or date_b_def
 
-    stac_res = search_stac_catalog(STACSearchRequest(geometry=req.geometry, startDate=start_def, endDate=dB))
+    stac_res = search_stac_catalog(STACSearchRequest(geometry=req.geometry, startDate=dA, endDate=dB))
     changes_res = calculate_change_detection(req)
 
     return {
