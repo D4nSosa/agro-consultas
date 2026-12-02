@@ -1850,14 +1850,19 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                     "disclaimer": "Comparación espacial por píxeles no disponible debido a diferencia de dimensiones o grillas espectrales. Se reporta únicamente la variación entre las medias espectrales del lote."
                 }
 
+        non_temporal_pair = any(
+            item.get("status") == "NON_TEMPORAL_PAIR" for item in attempts
+        )
+        unavailable_status = "UNAVAILABLE" if non_temporal_pair else "INSUFFICIENT_OBSERVATIONS"
+        unavailable_classification = "PAR_NO_TEMPORAL" if non_temporal_pair else "INSUFFICIENT_OBSERVATIONS"
         return {
             "period": {"dateA": dA, "dateB": dB},
             "deltaNDVI": "INSUFFICIENT_OBSERVATIONS",
             "totalAreaHa": area_ha,
             "isPoint": is_point,
-            "status": "INSUFFICIENT_OBSERVATIONS",
-            "classification": "INSUFFICIENT_OBSERVATIONS",
-            "primaryMessage": "OBSERVACIONES INSUFICIENTES",
+            "status": unavailable_status,
+            "classification": unavailable_classification,
+            "primaryMessage": "No hay dos fechas de adquisición distintas para comparar." if non_temporal_pair else "OBSERVACIONES INSUFICIENTES",
             "description": "Se requieren escenas satelitales válidas con matrices de píxeles procesables para ambas fechas comparadas.",
             "attempts": attempts,
             "breakdown": {
