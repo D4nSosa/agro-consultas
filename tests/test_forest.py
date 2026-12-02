@@ -866,3 +866,30 @@ def test_landsat_asset_signing_rejects_non_allowlisted_hosts_and_schemes():
     ):
         with pytest.raises(ValueError, match="asset Landsat está fuera"):
             forest_backend._sign_planetary_computer_asset(href)
+
+
+
+@pytest.mark.parametrize("href", [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/BG/2024/1/scene/B04.tif",
+    "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/19/T/BG/2024/1/scene/B04.tif",
+])
+def test_sentinel2_asset_allowlist_accepts_official_cog_buckets(href):
+    import backend.main as forest_backend
+
+    assert forest_backend._validate_earth_search_sentinel2_asset(href) == href
+
+
+@pytest.mark.parametrize("href", [
+    "http://sentinel-cogs.s3.us-west-2.amazonaws.com/scene/B04.tif",
+    "https://example.com/scene/B04.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com.evil.test/scene/B04.tif",
+    "https://user@sentinel-cogs.s3.us-west-2.amazonaws.com/scene/B04.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com:8443/scene/B04.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/scene/B04.jp2",
+    "s3://sentinel-cogs/scene/B04.tif",
+])
+def test_sentinel2_asset_allowlist_rejects_untrusted_or_non_cog_urls(href):
+    import backend.main as forest_backend
+
+    with pytest.raises(ValueError):
+        forest_backend._validate_earth_search_sentinel2_asset(href)
