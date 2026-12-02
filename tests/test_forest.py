@@ -907,3 +907,17 @@ def test_spectral_raster_window_limit_rejects_oversized_reads(monkeypatch):
     with pytest.raises(ValueError, match="2,001,000"):
         _validate_spectral_window(object(), {}, "RED")
 \n
+
+def test_spectral_validity_mask_rejects_non_positive_calibrated_reflectance():
+    import numpy as np
+    from backend.main import _common_valid_reflectance_mask
+
+    base_mask = np.array([[False, False, False, False]])
+    quality_clear = np.array([[True, True, True, False]])
+    arrays = {
+        "red": np.array([[0.2, -0.01, 0.0, 0.3]], dtype=np.float32),
+        "nir": np.array([[0.5, 0.4, 0.6, 0.7]], dtype=np.float32),
+    }
+    valid = _common_valid_reflectance_mask(base_mask, quality_clear, arrays)
+    assert valid.tolist() == [[True, False, False, False]]
+\n
