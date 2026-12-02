@@ -94,9 +94,12 @@ def test_gaez_analysis_returns_a_map_overlay_for_the_selected_lot(monkeypatch):
     import numpy as np
     import rasterio
     import rasterio.mask
+    from rasterio import features
+    from rasterio.windows import Window
     from affine import Affine
     from rasterio.crs import CRS
 
+    monkeypatch.setattr(features, "geometry_window", lambda *_args, **_kwargs: Window(0, 0, 2, 2))
     record = {
         "MAPSET_CODE": "RES05-SIX", "PERIOD": "HP0120",
         "CLIMATE_DATA_SOURCE": "AGERA5", "SSP": "HIST",
@@ -164,9 +167,12 @@ def test_gaez_nodata_is_not_reported_as_zero_suitability(monkeypatch):
     import numpy as np
     import rasterio
     import rasterio.mask
+    from rasterio import features
+    from rasterio.windows import Window
     from affine import Affine
     from rasterio.crs import CRS
 
+    monkeypatch.setattr(features, "geometry_window", lambda *_args, **_kwargs: Window(0, 0, 1, 1))
     record = {
         "MAPSET_CODE": "RES05-SIX", "PERIOD": "FP2140",
         "CLIMATE_DATA_SOURCE": "ENSEMBLE", "SSP": "SSP126",
