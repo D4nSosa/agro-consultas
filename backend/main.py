@@ -304,38 +304,13 @@ def get_geom_dict(pydantic_obj):
     return pydantic_obj.dict()
 
 def validate_geometry_shape(geom_dict):
-    """Valida geometrías GeoJSON WGS84 sin alterar silenciosamente el AOI."""
+    """Valida geometrías GeoJSON WGS84 con criterios compartidos por la API."""
+    from backend.geometry_validation import validate_aoi
+
     try:
-        geom_shape = shape(geom_dict)
-    except Exception as err:
-        raise HTTPException(status_code=400, detail=f"Estructura GeoJSON inválida: {str(err)}")
-
-    if geom_shape.geom_type not in ("Point", "Polygon", "MultiPolygon"):
-        raise HTTPException(status_code=422, detail="La geometría debe ser Point, Polygon o MultiPolygon.")
-    if geom_shape.is_empty:
-        raise HTTPException(status_code=422, detail="La geometría está vacía.")
-    if not geom_shape.is_valid:
-        from shapely.validation import explain_validity
-        reason = explain_validity(geom_shape)
-        raise HTTPException(
-            status_code=422,
-            detail=f"Geometría inválida; no se modificó automáticamente: {reason}",
-        )
-
-    bounds = geom_shape.bounds # minx, miny, maxx, maxy
-    if bounds[0] < -180.0 or bounds[2] > 180.0 or bounds[1] < -90.0 or bounds[3] > 90.0:
-        raise HTTPException(status_code=400, detail="Coordenadas fuera del rango válido WGS84 (longitud: -180 a 180, latitud: -90 a 90).")
-
-    if geom_shape.geom_type != 'Point':
-        area_m2 = calculate_shapely_area(geom_shape)
-        area_ha = area_m2 / 10000.0
-        if area_ha > 1000000.0: # > 1,000,000 ha
-            raise HTTPException(
-                status_code=400,
-                detail=f"Superficie excesiva ({round(area_ha):,} ha). El análisis está limitado a lotes y establecimientos individuales (máx. 1.000.000 ha)."
-            )
-
-    return geom_shape
+        return validate_aoi(geom_dict)
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err))
 
 class GeoJSONGeometry(BaseModel):
     type: str
