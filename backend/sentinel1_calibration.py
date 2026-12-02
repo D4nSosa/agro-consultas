@@ -138,10 +138,10 @@ def _fetch_annotation(href, region="eu-central-1"):
         request = urllib.request.Request(
             url, headers={"User-Agent": "Agro-Consultas/1.0", "x-amz-request-payer": "requester"}
         )
-    elif parsed.scheme in ("http", "https"):
+    elif parsed.scheme == "https" and parsed.netloc:
         request = urllib.request.Request(href, headers={"User-Agent": "Agro-Consultas/1.0"})
     else:
-        raise ValueError("El catálogo no publicó una URL HTTP/S3 válida para la anotación de calibración.")
+        raise ValueError("La anotación debe usar HTTPS o S3; se rechazan HTTP y rutas locales.")
     with urllib.request.urlopen(request, timeout=12) as response:
         payload = response.read(4_000_001)
     if len(payload) > 4_000_000:
@@ -153,9 +153,11 @@ def _fetch_annotation(href, region="eu-central-1"):
 
 def _raster_path(href):
     parsed = urlparse(str(href or ""))
-    if parsed.scheme == "s3":
+    if parsed.scheme == "s3" and parsed.netloc:
         return f"/vsis3/{parsed.netloc}{parsed.path}"
-    return href
+    if parsed.scheme == "https" and parsed.netloc:
+        return href
+    raise ValueError("El asset Sentinel-1 debe usar HTTPS o S3; se rechazan HTTP y rutas locales.")
 
 
 def _sample_source_coordinates(gcps, xs, ys, gcp_crs):
