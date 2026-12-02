@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { detectChanges } from '../forestal/services/changeDetectionService.js';
 import { ChangeReport } from '../forestal/components/ChangeReport.js';
+import { ForestTimeline } from '../forestal/components/ForestTimeline.js';
 
 const geometry = {
   type: 'Polygon',
@@ -89,4 +90,11 @@ test('paired coverage accounts for incomplete STAC scene footprints', () => {
   assert.equal(result.sceneCoveragePercent, 80);
   assert.equal(result.validPairCoveragePercent, 60);
   assert.ok(Math.abs(result.observedAreaHa - result.totalAreaHa * 0.6) < 0.01);
+});
+
+
+
+test('forest timeline escapes external satellite metadata', () => {
+  const timeline = new ForestTimeline('unused', null);
+  assert.equal(timeline.escapeHtml('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
 });
