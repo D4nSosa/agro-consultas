@@ -1004,8 +1004,13 @@ def calculate_ndvi(req: NDVIAnalysisRequest):
         start_def, date_a_def, date_b_def = get_default_dates()
         target_date = req.date or date_b_def
         target_dt = datetime.datetime.strptime(target_date, "%Y-%m-%d")
-        start_range = (target_dt - datetime.timedelta(days=45)).strftime("%Y-%m-%d")
-        end_range = target_dt.strftime("%Y-%m-%d")
+        if req.productId:
+            # Un ID STAC identifica una adquisición concreta: no aceptar otra fecha
+            # dentro de la ventana temporal de búsqueda de 45 días.
+            start_range = end_range = target_dt.strftime("%Y-%m-%d")
+        else:
+            start_range = (target_dt - datetime.timedelta(days=45)).strftime("%Y-%m-%d")
+            end_range = target_dt.strftime("%Y-%m-%d")
 
         geom_dict = get_geom_dict(req.geometry)
         geom_shape = validate_geometry_shape(geom_dict)
