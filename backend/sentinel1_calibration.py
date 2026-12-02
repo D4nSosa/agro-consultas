@@ -42,8 +42,13 @@ def parse_calibration_lut(xml_bytes):
             raise ValueError("La LUT sigmaNought tiene filas de distinta longitud.")
         rows.append(values)
     values = np.vstack(rows)
-    if len(lines) < 2 or len(pixels) < 2 or not np.all(np.isfinite(values)) or np.any(values <= 0):
-        raise ValueError("La LUT sigmaNought no tiene una grilla válida.")
+    if (
+        len(lines) < 2 or len(pixels) < 2
+        or not np.all(np.isfinite(lines)) or not np.all(np.isfinite(pixels))
+        or np.any(np.diff(lines) <= 0) or np.any(np.diff(pixels) <= 0)
+        or not np.all(np.isfinite(values)) or np.any(values <= 0)
+    ):
+        raise ValueError("La LUT sigmaNought no tiene una grilla válida y monótona.")
     return {"lines": lines, "pixels": pixels, "values": values}
 
 
@@ -62,20 +67,42 @@ def parse_noise_lut(xml_bytes):
     rows = [_xml_float_array(v, value_tag) for v in vectors]
     if any(row.shape != pixels.shape for row in rows):
         raise ValueError("La LUT de ruido Sentinel-1 tiene filas de distinta longitud.")
+    values = np.vstack(rows)
+    if (
+        len(lines) < 2 or len(pixels) < 2
+        or not np.all(np.isfinite(lines)) or not np.all(np.isfinite(pixels))
+        or np.any(np.diff(lines) <= 0) or np.any(np.diff(pixels) <= 0)
+        or not np.all(np.isfinite(values)) or np.any(values < 0)
+    ):
+        raise ValueError("La LUT de ruido no tiene una grilla válida y monótona.")
+
     blocks = []
     for vector in root.findall(".//{*}noiseAzimuthVector"):
         lut_text = vector.find("{*}noiseAzimuthLut")
         if lut_text is None or not lut_text.text:
             continue
-        blocks.append({
+        block = {
             "first_line": float(_xml_child_text(vector, "firstAzimuthLine")),
             "last_line": float(_xml_child_text(vector, "lastAzimuthLine")),
             "first_sample": float(_xml_child_text(vector, "firstRangeSample")),
             "last_sample": float(_xml_child_text(vector, "lastRangeSample")),
             "lines": _xml_float_array(vector, "line"),
             "lut": np.fromstring(lut_text.text, sep=" ", dtype=np.float64),
-        })
-    return {"lines": lines, "pixels": pixels, "values": np.vstack(rows), "azimuth_blocks": blocks}
+        }
+        if (
+            not np.all(np.isfinite([block["first_line"], block["last_line"], block["first_sample"], block["last_sample"]]))
+            or block["last_line"] < block["first_line"]
+            or block["last_sample"] < block["first_sample"]
+            or block["lines"].size < 2
+            or block["lines"].shape != block["lut"].shape
+            or not np.all(np.isfinite(block["lines"]))
+            or not np.all(np.isfinite(block["lut"]))
+            or np.any(np.diff(block["lines"]) <= 0)
+            or np.any(block["lut"] < 0)
+        ):
+            raise ValueError("La LUT azimutal de ruido no es válida.")
+        blocks.append(block)
+    return {"lines": lines, "pixels": pixels, "values": values, "azimuth_blocks": blocks}
 
 
 def _bilinear_lut(grid, q_line, q_pixel):
