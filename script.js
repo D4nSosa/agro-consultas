@@ -379,7 +379,7 @@ export async function inicializarSelectorCultivos() {
     html += '<optgroup label="Agrícolas, hortícolas y frutícolas">';
     agriculturalKeys.forEach(k => {
       const item = catalogo[k];
-      html += `<option value="${k}">${item.nombre}</option>`;
+      html += `<option value="${escapeHTML(k)}">${escapeHTML(item.nombre)}</option>`;
     });
     html += '</optgroup><optgroup label="Forestales">';
     forestryKeys.forEach(k => {
