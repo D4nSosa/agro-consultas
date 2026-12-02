@@ -384,7 +384,7 @@ export async function inicializarSelectorCultivos() {
     html += '</optgroup><optgroup label="Forestales">';
     forestryKeys.forEach(k => {
       const item = catalogo[k];
-      html += `<option value="${k}">${item.nombre}</option>`;
+      html += `<option value="${escapeHTML(k)}">${escapeHTML(item.nombre)}</option>`;
     });
     html += '</optgroup>';
 
