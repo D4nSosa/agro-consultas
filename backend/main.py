@@ -2009,13 +2009,11 @@ def calculate_shapely_area(geom_shape):
         geod = pyproj.Geod(ellps='WGS84')
         area_m2, _ = geod.geometry_area_perimeter(geom_shape)
         return abs(area_m2)
-    except Exception:
-        # Fallback a proyección local UTM si geod.geometry_area_perimeter falla por estructura compleja
-        centroid = geom_shape.centroid
-        lat_rad = math.radians(centroid.y)
-        meters_per_deg_lat = 111132.92 - 559.82 * math.cos(2 * lat_rad)
-        meters_per_deg_lng = 111412.84 * math.cos(lat_rad)
-        return abs(geom_shape.area) * meters_per_deg_lat * meters_per_deg_lng
+    except Exception as exc:
+        # No reemplazar un cálculo geodésico fallido por una aproximación silenciosa.
+        raise ValueError(
+            f"No se pudo calcular el área geodésica WGS84: {type(exc).__name__}"
+        ) from exc
 
 
 # Public FAO GAEZ v5 and Global Forest Watch lot-level analysis endpoints.
