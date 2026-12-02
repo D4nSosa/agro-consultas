@@ -209,6 +209,8 @@ def _read_hansen_layer(geometry, layer: str):
     valid_pixels = 0
     loss_pixels = 0
     successful_tiles = 0
+    tiles_read = 0
+    tiles_without_land = 0
     skipped_tiles = 0
     expected_tiles = 0
     valid_area_ha = 0.0
@@ -253,11 +255,13 @@ def _read_hansen_layer(geometry, layer: str):
             )
             raw_values = dataset.read(1, window=window)
             datamask_values = mask_dataset.read(1, window=window)
+            tiles_read += 1
             valid_mask = _hansen_valid_mask(
                 raw_values, geometry_mask, datamask_values, layer
             )
             if not np.any(valid_mask):
-                skipped_tiles += 1
+                # Agua o píxeles no mapeados no son un fallo de lectura.
+                tiles_without_land += 1
                 continue
             successful_tiles += 1
             if layer == "treecover2000":
@@ -311,7 +315,7 @@ def _read_hansen_layer(geometry, layer: str):
                 mask_env.__exit__(None, None, None)
             if env is not None:
                 env.__exit__(None, None, None)
-    if successful_tiles == 0:
+    if tiles_read == 0:
         raise HTTPException(status_code=502, detail="No se pudieron leer teselas públicas Hansen para la geometría.")
     for item in loss_by_year.values():
         item["area_ha"] = round(item["area_ha"], 4)
@@ -340,9 +344,11 @@ def _read_hansen_layer(geometry, layer: str):
         "valid_pixels": valid_pixels,
         "valid_area_ha": round(valid_area_ha, 4),
         "loss_pixels": loss_pixels,
-        "tiles_read": successful_tiles,
+        "tiles_read": tiles_read,
+        "tiles_with_land": successful_tiles,
         "tiles_expected": expected_tiles,
         "tiles_skipped": skipped_tiles,
+        "tiles_without_land": tiles_without_land,
         "partial_coverage": skipped_tiles > 0,
     }
 
@@ -380,6 +386,7 @@ def hansen_analyze(req: ForestLotRequest):
     loss_area_ha_total = round(sum(item["area_ha"] for item in loss["loss_by_year"].values()), 4)
     return {
         "success": True,
+        "status": "REAL" if valid_area_ha > 0 else "NO_VALID_LAND_PIXELS",
         "source": "Hansen/UMD/Google/USGS/NASA Global Forest Change 2025 v1.13",
         "source_url": "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2025-v1.13/download.html",
         "license": "CC-BY-4.0",
@@ -393,8 +400,10 @@ def hansen_analyze(req: ForestLotRequest):
         "loss_pixels": loss["loss_pixels"],
         "loss_area_ha_total": loss_area_ha_total,
         "tiles_read": min(canopy["tiles_read"], loss["tiles_read"]),
+        "tiles_with_land": min(canopy["tiles_with_land"], loss["tiles_with_land"]),
         "tiles_expected": max(canopy["tiles_expected"], loss["tiles_expected"]),
         "tiles_skipped": max(canopy["tiles_skipped"], loss["tiles_skipped"]),
+        "tiles_without_land": max(canopy["tiles_without_land"], loss["tiles_without_land"]),
         "partial_coverage": canopy["partial_coverage"] or loss["partial_coverage"],
         "method": "Estadísticas zonales con área geodésica de la intersección de cada píxel con el polígono.",
         "limitations": [
@@ -402,6 +411,7 @@ def hansen_analyze(req: ForestLotRequest):
             "Puede incluir cosecha de plantaciones, incendios y perturbaciones naturales.",
             "La serie 2011–2025 fue reprocesada con cambios metodológicos; comparar períodos con cautela.",
             "treecover2000 es cobertura de copa de vegetación de más de 5 m en el año 2000, no cobertura forestal actual.",
+            "valid_area_percent informa la fracción del AOI cubierta por píxeles de tierra mapeados; agua y zonas sin datos no equivalen a cobertura forestal cero.",
         ],
         "retrieved_at": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
