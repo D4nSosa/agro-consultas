@@ -1111,8 +1111,11 @@ def conae_wms_identify(
 @app.get("/api/fires/forecast")
 def fire_weather_forecast(lat: float, lon: float):
     """Pronóstico de tres días; cachea celdas locales y sirve caché obsoleta ante fallos."""
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        raise HTTPException(status_code=400, detail="Coordenadas fuera del rango WGS84.")
+    if (
+        not math.isfinite(lat) or not math.isfinite(lon)
+        or not (-90 <= lat <= 90 and -180 <= lon <= 180)
+    ):
+        raise HTTPException(status_code=422, detail="Coordenadas fuera del rango WGS84.")
 
     cache_key = _forecast_cache_key(lat, lon)
     cached, stale = _get_forecast_cache(cache_key)
