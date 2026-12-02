@@ -229,13 +229,9 @@ def _read_hansen_layer(geometry, layer: str):
         env = dataset = mask_env = mask_dataset = None
         try:
             env, dataset = _remote_raster(url)
-            if dataset.crs is None:
-                skipped_tiles += 1
-                continue
+            if dataset.crs is None or dataset.crs.to_epsg() != 4326:
+                raise ValueError("Las teselas Hansen deben declarar EPSG:4326 para el cálculo geodésico.")
             projected = mapping(part)
-            if dataset.crs.to_string() != "EPSG:4326":
-                from rasterio.warp import transform_geom
-                projected = transform_geom("EPSG:4326", dataset.crs, projected)
             from shapely.geometry import shape as make_shape, box as make_box
             aoi_raster = make_shape(projected)
 
