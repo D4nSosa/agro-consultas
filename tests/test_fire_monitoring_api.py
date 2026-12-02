@@ -52,6 +52,7 @@ def test_fire_weather_indicator_uses_transparent_weather_thresholds():
 def test_fire_weather_indicator_handles_missing_values_without_inventing_data():
     result = fire._fire_weather_indicator(None, None, None, None)
     assert result["score"] is None
+    assert result["partialScore"] is None
     assert result["riskLabel"] == "No evaluable"
     assert result["riskClass"] == "no-evaluable"
     assert result["availableConditions"] == 0
@@ -89,9 +90,12 @@ def test_fire_forecast_aggregates_minimum_hourly_humidity(monkeypatch):
     assert result["days"][0]["riskClass"] == "muy-alto"
 
 
-def test_fire_weather_indicator_reports_partial_data():
+def test_fire_weather_indicator_does_not_classify_incomplete_weather_data():
     result = fire._fire_weather_indicator(34, None, 28, None)
-    assert result["score"] == 50
+    assert result["score"] is None
+    assert result["partialScore"] == 50
+    assert result["riskLabel"] == "Datos parciales"
+    assert result["riskClass"] == "datos-parciales"
     assert result["availableConditions"] == 2
     assert result["requiredConditions"] == 4
 
