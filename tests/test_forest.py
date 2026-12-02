@@ -733,3 +733,24 @@ def test_area_calculation_does_not_silently_fallback_to_approximation(monkeypatc
     monkeypatch.setattr(pyproj, "Geod", unavailable_geod)
     with pytest.raises(ValueError, match="área geodésica WGS84"):
         calculate_shapely_area(shape(SAMPLE_POLYGON_GEOMETRY))
+
+
+
+def test_scene_footprint_coverage_is_calculated_against_requested_aoi():
+    from backend.main import _scene_aoi_coverage_percent
+
+    same = _scene_aoi_coverage_percent(
+        shape(SAMPLE_POLYGON_GEOMETRY), SAMPLE_POLYGON_GEOMETRY
+    )
+    half_scene = {
+        "type": "Polygon",
+        "coordinates": [[
+            [-54.68, -26.85], [-54.65, -26.85], [-54.65, -26.90],
+            [-54.68, -26.90], [-54.68, -26.85],
+        ]],
+    }
+    partial = _scene_aoi_coverage_percent(
+        shape(SAMPLE_POLYGON_GEOMETRY), half_scene
+    )
+    assert same == 100.0
+    assert 49.0 <= partial <= 51.0
