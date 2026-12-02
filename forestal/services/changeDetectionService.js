@@ -140,7 +140,7 @@ export function detectChanges(analysisA, analysisB, geometry) {
         ? Math.min(100, Math.round((totalPoints / roiPixelCount) * 1000) / 10)
         : null;
       const observedAreaHa = validPairCoveragePercent !== null
-        ? Math.round(totalAreaHa * validPairCoveragePercent) / 1000
+        ? Math.round(totalAreaHa * validPairCoveragePercent) / 100
         : null;
       const unobservedAreaHa = observedAreaHa !== null
         ? Math.round((totalAreaHa - observedAreaHa) * 100) / 100
