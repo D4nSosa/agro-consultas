@@ -275,6 +275,9 @@ def test_scaled_ndvi_uses_reflectance_scale_and_offset():
     # Landsat C2 L2 example: scale 0.0000275 and offset -0.2.
     landsat = calculate_scaled_ndvi(10000, 20000, 0.0000275, -0.2, 0.0000275, -0.2)
     assert landsat == pytest.approx(0.6470588235)
+    # Calibrated negative reflectance is not a physically valid NDVI input.
+    assert calculate_scaled_ndvi(1000, 10000, 0.0000275, -0.2, 0.0000275, -0.2) is None
+    assert calculate_scaled_ndvi(10000, 1000, 0.0000275, -0.2, 0.0000275, -0.2) is None
 
 
 def test_sentinel2_scl_rejects_cloud_shadow_snow_and_nodata():
