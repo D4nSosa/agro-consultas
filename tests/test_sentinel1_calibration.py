@@ -67,3 +67,25 @@ def test_parse_modern_noise_lut_with_azimuth_scaling():
     )[0]
     # (16 - (2 * 3)) / 2^2 = 2.5
     assert np.allclose(result, [2.5])
+
+def test_sample_source_coordinates_uses_supported_rasterio_gcp_api():
+    import pytest
+    rasterio = pytest.importorskip("rasterio")
+    from rasterio.control import GroundControlPoint
+    from backend.sentinel1_calibration import _sample_source_coordinates
+
+    gcps = [
+        GroundControlPoint(row=0, col=0, x=10, y=20),
+        GroundControlPoint(row=0, col=10, x=20, y=20),
+        GroundControlPoint(row=10, col=0, x=10, y=10),
+        GroundControlPoint(row=10, col=10, x=20, y=10),
+    ]
+
+    rows, cols = _sample_source_coordinates(
+        gcps, np.asarray([15.0]), np.asarray([15.0])
+    )
+
+    assert rows.shape == (1,)
+    assert cols.shape == (1,)
+    assert np.allclose(rows, [5.0], atol=1e-5)
+    assert np.allclose(cols, [5.0], atol=1e-5)
