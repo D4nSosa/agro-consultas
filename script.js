@@ -944,7 +944,7 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
         <div style="font-size: 0.75rem; color: var(--texto-secundario); margin-top: 4px;">
           ${escapeHTML(sarRes.calibrationStatus || 'SIGMA0_ELLIPSOID_CALIBRATED')}<br>
           Ruido térmico: ${noiseApplied ? 'corregido' : 'no corregido'}<br>
-          ${noiseWarnings.length ? noiseWarnings.map(item => `Aviso: ${item}`).join('<br>') + '<br>' : ''}
+          ${noiseWarnings.length ? noiseWarnings.map(item => `Aviso: ${escapeHTML(item)}`).join('<br>') + '<br>' : ''}
           RTC / terreno: no aplicado<br>
           Escena: ${escapeHTML(sarRes.productId ? sarRes.productId.slice(0, 25) + '...' : 'Sentinel-1 GRD')}<br>
           Fecha: ${escapeHTML(sarRes.date || 'NO DISPONIBLE')} | Sensor: ${escapeHTML(sarRes.sensor || 'Sentinel-1')}<br>
@@ -1158,8 +1158,8 @@ function createSingleRecommendationCardHtml(c) {
     : "No disponible en la consulta de INTA";
   const soilRequirementSummary = [
     `pH requerido: ${escapeHTML(phRequired)}`,
-    `Textura: ${Array.isArray(soilReq.texturas) && soilReq.texturas.length ? soilReq.texturas.join(", ") : "No especificada"}`,
-    `Drenaje: ${Array.isArray(soilReq.drenaje) && soilReq.drenaje.length ? soilReq.drenaje.join(", ") : "No especificado"}`
+    `Textura: ${Array.isArray(soilReq.texturas) && soilReq.texturas.length ? escapeHTML(soilReq.texturas.join(", ")) : "No especificada"}`,
+    `Drenaje: ${Array.isArray(soilReq.drenaje) && soilReq.drenaje.length ? escapeHTML(soilReq.drenaje.join(", ")) : "No especificado"}`
   ].join(" · ");
   const climateRequirementSummary = [
     typeof climateReq.temperaturaMin === 'number' && Number.isFinite(climateReq.temperaturaMin) && typeof climateReq.temperaturaMax === 'number' && Number.isFinite(climateReq.temperaturaMax)
