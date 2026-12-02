@@ -119,8 +119,8 @@ def test_api_validation_gigantic_geometry():
     }
     payload = {"geometry": gigantic_polygon, "date": "2024-05-15"}
     response = client.post("/api/forest/ndvi", json=payload)
-    assert response.status_code == 400
-    assert "Superficie excesiva" in response.json()["detail"]
+    assert response.status_code == 422
+    assert "Superficie fuera del límite de análisis" in response.json()["detail"]
 
 def test_api_validation_invalid_coords_range():
     out_of_bounds_polygon = {
@@ -135,8 +135,8 @@ def test_api_validation_invalid_coords_range():
     }
     payload = {"geometry": out_of_bounds_polygon, "date": "2024-05-15"}
     response = client.post("/api/forest/ndvi", json=payload)
-    assert response.status_code == 400
-    assert "Coordenadas fuera del rango válido WGS84" in response.json()["detail"]
+    assert response.status_code == 422
+    assert "coordenadas deben estar en WGS84" in response.json()["detail"]
 
 def test_no_fake_ign_centroides_and_stac_no_date_fallback():
     with open("services/sources/ignService.js", "r", encoding="utf-8") as f:
