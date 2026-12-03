@@ -133,3 +133,20 @@ test('terrain raster previews explain the palette and can be enlarged', async ()
   assert.match(forestPage, /Azul: valores bajos/);
   assert.match(forestPage, /Verde: pendientes bajas/);
 });
+
+
+test('unified report includes stored field inventory and photo analysis evidence', () => {
+  assert.match(report, /forest-inventory/);
+  assert.match(report, /forest-photo-analysis/);
+  assert.match(report, /Inventario dasométrico de campo/);
+  assert.match(report, /Fotografías de campo/);
+  assert.match(report, /coordenadas omitidas/);
+});
+
+test('Forestal persists inventory and photo evidence against the active lot', async () => {
+  const forestPage = await readFile(new URL('../forestal.html', import.meta.url), 'utf8');
+  assert.match(forestPage, /persistForestSection\(activeFeature\.geometry, 'forest-inventory'/);
+  assert.match(forestPage, /persistForestSection\(activeFeature\.geometry, 'forest-photo-analysis'/);
+  assert.match(forestPage, /previewUrl, \.\.\.analysis/);
+  assert.match(forestPage, /gps: undefined/);
+});

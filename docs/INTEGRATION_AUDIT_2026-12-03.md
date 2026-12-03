@@ -15,6 +15,8 @@ Revisión de la base de producción `main` en `4ba726fcb4d399fe2276937c1dd809ca3
 - Recuperar ese resultado al volver a Agro sin repetir automáticamente la consulta; una ejecución manual fuerza actualización.
 - Incorporar al informe las secciones guardadas de relieve, índices multiespectrales y Sentinel-1, con estado explícito cuando no existe resultado.
 - Incluir metadatos, estadísticas, distribución, fuente y limitaciones del relieve; mostrar los PNG guardados con leyendas correspondientes a las paletas del backend.
+- Persistir el inventario dasométrico ingresado en campo aunque todavía no exista una comparación Sentinel-2, y reproducirlo en el informe.
+- Persistir las métricas y observaciones RGB/EXIF de fotografías de campo asociadas al lote; se omiten URLs blob temporales y coordenadas GPS EXIF del snapshot compartible.
 - Habilitar ampliación de rásteres en Forestal e Informes.
 - Agregar pruebas estáticas de regresión.
 
@@ -24,4 +26,5 @@ Revisión de la base de producción `main` en `4ba726fcb4d399fe2276937c1dd809ca3
 - El relieve usa Copernicus DEM GLO-30 DSM: incluye vegetación y construcciones y no sustituye topografía de precisión.
 - Sentinel-1 se presenta como sigma0 elipsoidal; no es RTC gamma0-terrain ni medición directa de humedad, biomasa o sanidad.
 - El informe sigue siendo de solo lectura y no vuelve a consultar fuentes.
+- El informe de fotografías conserva metadatos y métricas, no incrusta los archivos originales; las coordenadas EXIF se excluyen por privacidad.
 - CI y despliegue deben confirmarse antes de cerrar la auditoría.

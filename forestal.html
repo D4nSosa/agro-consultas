@@ -1239,6 +1239,20 @@
           resultsBox.textContent = 'Procesando fotografías RGB y extrayendo EXIF…';
           try {
             const analyses = await analyzeUploadedImages(files);
+            const activeFeature = forestMap?.getCurrentFeature?.() || getLotContext();
+            if (activeFeature?.geometry && ['Polygon', 'MultiPolygon'].includes(activeFeature.geometry.type)) {
+              const reportableAnalyses = analyses.map(({ previewUrl, ...analysis }) => ({
+                ...analysis,
+                // Do not copy exact EXIF coordinates into a shareable report snapshot.
+                exif: analysis.exif ? { ...analysis.exif, gps: undefined } : analysis.exif
+              }));
+              persistForestSection(activeFeature.geometry, 'forest-photo-analysis', {
+                status: 'REAL',
+                analyzedAt: new Date().toISOString(),
+                imageCount: reportableAnalyses.length,
+                analyses: reportableAnalyses
+              }, { module: 'forestal', source: 'Fotografías de campo aportadas por el usuario · EXIF y métricas RGB' });
+            }
             const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({
               '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             })[char]);
@@ -1307,6 +1321,13 @@
 
       document.getElementById('btn-calc-inv').addEventListener('click', () => {
         const inv = calcularInventarioCampo();
+        const activeFeature = forestMap?.getCurrentFeature?.() || getLotContext();
+        if (activeFeature?.geometry && ['Polygon', 'MultiPolygon'].includes(activeFeature.geometry.type)) {
+          persistForestSection(activeFeature.geometry, 'forest-inventory', inv, {
+            module: 'forestal',
+            source: 'Inventario dasométrico de campo ingresado por el usuario'
+          });
+        }
         if (currentAnalysisData) {
           currentAnalysisData.inventory = inv;
           reportComp.renderReport(currentAnalysisData);

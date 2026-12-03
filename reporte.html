@@ -465,6 +465,10 @@
         const spectral = spectralEntry?.payload || null;
         const sarEntry = reportSections['agro-sentinel1'] || null;
         const sar = sarEntry?.payload || null;
+        const inventoryEntry = forestSections['forest-inventory'] || null;
+        const inventory = inventoryEntry?.payload || forestAnalysis?.inventory || null;
+        const photoEntry = forestSections['forest-photo-analysis'] || null;
+        const photoAnalysis = photoEntry?.payload || null;
         const prodA = forestAnalysis?.products?.productA || null;
         const prodB = forestAnalysis?.products?.productB || null;
         const changes = forestAnalysis?.changes || {};
@@ -600,6 +604,46 @@
           '<small>Actualizado: '+safeText(sarEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
         ) : '';
 
+        const inventoryHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">🌲 Inventario dasométrico de campo</h2>' +
+          (inventory ? '<p style="font-size:.82rem;color:var(--texto-secundario)">Datos ingresados en el módulo Forestal por el usuario. No son mediciones automáticas del satélite.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">' +
+              '<article><small>Especie</small><strong style="display:block">'+safeText(inventory.especie || 'No especificada')+'</strong></article>' +
+              '<article><small>DAP</small><strong style="display:block">'+reportNumber(inventory.dap)+' cm</strong></article>' +
+              '<article><small>Altura</small><strong style="display:block">'+reportNumber(inventory.altura)+' m</strong></article>' +
+              '<article><small>Densidad</small><strong style="display:block">'+reportNumber(inventory.densidad,0)+' pies/ha</strong></article>' +
+              '<article><small>Área basal</small><strong style="display:block">'+reportNumber(inventory.areaBasalHa)+' m²/ha</strong></article>' +
+              '<article><small>Volumen</small><strong style="display:block">'+reportNumber(inventory.volumenHa)+' m³/ha</strong></article>' +
+            '</div>' +
+            '<p style="font-size:.82rem;margin-top:10px"><strong>Lectura silvícola:</strong> '+safeText(inventory.evalSilvicola || inventory.prescripcion || 'No informada')+'</p>' +
+            '<small>Actualizado: '+safeText(inventoryEntry?.updatedAt || 'Fecha no informada')+' · '+safeText(inventoryEntry?.source || 'Inventario de campo')+'</small>'
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">No hay un inventario dasométrico guardado para esta geometría. Los valores requieren carga y validación de campo.</p>') +
+          '</section>'
+        ) : '';
+
+        const photoAnalysisHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">📷 Fotografías de campo · análisis RGB y EXIF</h2>' +
+          (Array.isArray(photoAnalysis?.analyses) && photoAnalysis.analyses.length ?
+            '<p style="font-size:.82rem;color:var(--texto-secundario)">Se incluyen los metadatos y resultados de las fotografías procesadas. Las imágenes originales no se incrustan en el informe porque sus URLs temporales del navegador no son persistentes.</p>' +
+            photoAnalysis.analyses.map(item => {
+              const metrics = item.visualMetrics || {};
+              const exif = item.exif || {};
+              return '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:12px;margin-top:10px">' +
+                '<strong>'+safeText(item.filename || 'Fotografía')+'</strong>' +
+                '<div style="font-size:.8rem;color:var(--texto-secundario);margin:5px 0">Dimensiones: '+safeText(item.dimensions || 'N/D')+' · Fecha EXIF: '+safeText(exif.date || 'N/D')+' · Cámara: '+safeText(exif.camera || 'N/D')+' · GPS EXIF: '+(exif.hasGps ? 'presente (coordenadas omitidas)' : 'no disponible')+'</div>' +
+                '<div style="font-size:.82rem">ExG: '+reportNumber(metrics.exg,3)+' · VARI: '+reportNumber(metrics.vari,3)+' · GLI: '+reportNumber(metrics.gli,3)+' · Dominancia verde: '+reportNumber(metrics.greenDominancePercent,1)+'% · Muestra: '+safeText(metrics.sampleCount ?? 'N/D')+' píxeles</div>' +
+                '<p style="font-size:.82rem"><strong>Observado:</strong> '+safeText(item.visualAnalysis?.observado || 'No disponible')+'</p>' +
+                '<p style="font-size:.82rem"><strong>Lectura preliminar:</strong> '+safeText(item.visualAnalysis?.inferido || 'No disponible')+'</p>' +
+                '<small style="color:var(--texto-secundario)">'+safeText(item.visualAnalysis?.noDeterminable || 'Los índices RGB no equivalen a NDVI/NDRE ni diagnostican por sí solos el estado sanitario.')+'</small>' +
+              '</article>';
+            }).join('') +
+            '<small>Procesadas: '+safeText(photoAnalysis.imageCount || photoAnalysis.analyses.length)+' · '+safeText(photoAnalysis.analyzedAt || photoEntry.updatedAt || 'Fecha no informada')+'</small>'
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">No hay fotografías de campo analizadas y guardadas para esta geometría.</p>') +
+          '</section>'
+        ) : '';
+
         const fireLotEntry = reportSections['fire-lot'] || null;
         const fireLotData = fireLotEntry?.payload || null;
         const forecastEntry = reportSections['fire-forecast'] || null;
@@ -647,6 +691,8 @@
           ${fireHTML}
           ${forestCandidatesHTML}
           ${forestHTML}
+          ${inventoryHTML}
+          ${photoAnalysisHTML}
           ${terrainHTML}
           ${spectralHTML}
           ${sarHTML}
