@@ -1244,7 +1244,12 @@
               const reportableAnalyses = analyses.map(({ previewUrl, ...analysis }) => ({
                 ...analysis,
                 // Do not copy exact EXIF coordinates into a shareable report snapshot.
-                exif: analysis.exif ? { ...analysis.exif, gps: undefined } : analysis.exif
+                exif: analysis.exif ? { ...analysis.exif, gps: undefined } : analysis.exif,
+                visualAnalysis: analysis.visualAnalysis ? {
+                  ...analysis.visualAnalysis,
+                  observado: String(analysis.visualAnalysis.observado || '').split(' GPS EXIF:')[0] +
+                    (analysis.exif?.hasGps ? ' GPS EXIF: disponible (coordenadas omitidas).' : ' GPS EXIF: no disponible.')
+                } : analysis.visualAnalysis
               }));
               persistForestSection(activeFeature.geometry, 'forest-photo-analysis', {
                 status: 'REAL',
