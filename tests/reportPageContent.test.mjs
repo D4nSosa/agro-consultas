@@ -124,9 +124,10 @@ test('Agro persists successful Sentinel-1 lot results and restores them without 
   assert.match(agro, /sections\?\.\['agro-sentinel1'\]/);
   assert.match(agro, /saveReportSection\(geom, 'agro-sentinel1'/);
   assert.match(agro, /if \(!sarRes\) sarRes = await getSentinel1SarAnalysis/);
+  assert.ok(agro.indexOf('const savedSar') < agro.indexOf('if (!manual && !savedSar?.stats)'));
 });
 
-test('terrain raster previews explain the palette and can be enlarged', () => {
+test('terrain raster previews explain the palette and can be enlarged', async () => {
   const forestPage = await readFile(new URL('../forestal.html', import.meta.url), 'utf8');
   assert.match(forestPage, /data-terrain-zoom/);
   assert.match(forestPage, /Azul: valores bajos/);
