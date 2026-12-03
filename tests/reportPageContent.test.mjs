@@ -149,4 +149,6 @@ test('Forestal persists inventory and photo evidence against the active lot', as
   assert.match(forestPage, /persistForestSection\(activeFeature\.geometry, 'forest-photo-analysis'/);
   assert.match(forestPage, /previewUrl, \.\.\.analysis/);
   assert.match(forestPage, /gps: undefined/);
+  assert.match(forestPage, /split\(' GPS EXIF:'\)/);
+  assert.match(forestPage, /GPS EXIF: disponible \(coordenadas omitidas\)/);
 });
