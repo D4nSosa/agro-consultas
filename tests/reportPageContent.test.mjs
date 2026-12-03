@@ -152,3 +152,11 @@ test('Forestal persists inventory and photo evidence against the active lot', as
   assert.match(forestPage, /split\(' GPS EXIF:'\)/);
   assert.match(forestPage, /GPS EXIF: disponible \(coordenadas omitidas\)/);
 });
+
+
+test('unified report includes saved historical fire analysis summaries', async () => {
+  assert.match(report, /fire-history/);
+  assert.match(report, /Histórico de focos térmicos/);
+  const firePage = await readFile(new URL('../incendios.html', import.meta.url), 'utf8');
+  assert.match(firePage, /persistFireReportSection\('fire-history'/);
+});

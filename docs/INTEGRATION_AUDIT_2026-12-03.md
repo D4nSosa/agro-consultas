@@ -17,6 +17,7 @@ Revisión de la base de producción `main` en `4ba726fcb4d399fe2276937c1dd809ca3
 - Incluir metadatos, estadísticas, distribución, fuente y limitaciones del relieve; mostrar los PNG guardados con leyendas correspondientes a las paletas del backend.
 - Persistir el inventario dasométrico ingresado en campo aunque todavía no exista una comparación Sentinel-2, y reproducirlo en el informe.
 - Persistir las métricas y observaciones RGB/EXIF de fotografías de campo asociadas al lote; se omiten URLs blob temporales y coordenadas GPS EXIF del snapshot compartible.
+- Persistir y mostrar el resumen por período/sensor de las consultas históricas de focos, sin guardar toda la lista de detecciones ni tratar faltantes de cobertura como ausencia.
 - Habilitar ampliación de rásteres en Forestal e Informes.
 - Agregar pruebas estáticas de regresión.
 

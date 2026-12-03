@@ -648,6 +648,8 @@
         const fireLotData = fireLotEntry?.payload || null;
         const forecastEntry = reportSections['fire-forecast'] || null;
         const fireForecast = forecastEntry?.payload || null;
+        const fireHistoryEntry = reportSections['fire-history'] || null;
+        const fireHistory = fireHistoryEntry?.payload || null;
         const insideFire = Array.isArray(fireLotData?.detections) ? fireLotData.detections : [];
         const insideGoes = Array.isArray(fireLotData?.goes) ? fireLotData.goes : [];
         const fireHTML = `
@@ -669,6 +671,26 @@
             <p style="font-size:.75rem;color:var(--texto-secundario)">El pronóstico es orientativo y no equivale al FWI oficial ni predice igniciones.</p>
           </section>`;
 
+        const fireHistoryHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">🔥 Histórico de focos térmicos · NASA FIRMS / CSV</h2>' +
+          (fireHistory ? '<p style="font-size:.82rem;color:var(--texto-secundario)">Fuente: '+safeText(fireHistory.source || 'No identificada')+' · período '+safeText(fireHistory.from || 'N/D')+' → '+safeText(fireHistory.to || 'N/D')+'. Resultado guardado desde Incendios.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">' +
+              '<article><small>Detecciones incluidas</small><strong style="display:block">'+safeText(fireHistory.detectionsCount ?? 0)+'</strong></article>' +
+              '<article><small>Coincidencias MODIS/VIIRS</small><strong style="display:block">'+safeText(fireHistory.pairedCoincidences ?? 0)+'</strong></article>' +
+              '<article><small>Filas descartadas</small><strong style="display:block">'+safeText(fireHistory.skippedRows ?? 0)+'</strong></article>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px">' +
+              '<article><strong>Por sensor</strong><ul style="font-size:.8rem">'+Object.entries(fireHistory.sensorCounts||{}).map(([sensor,count])=>'<li>'+safeText(sensor)+': '+safeText(count)+'</li>').join('')+'</ul></article>' +
+              '<article><strong>Por año</strong><ul style="font-size:.8rem">'+(fireHistory.years||[]).map(item=>'<li>'+safeText(item.year)+': '+safeText(item.total)+' (MODIS '+safeText(item.MODIS)+', VIIRS '+safeText(item.VIIRS)+')</li>').join('')+'</ul></article>' +
+              '<article><strong>Por mes</strong><ul style="font-size:.8rem">'+(fireHistory.months||[]).map(item=>'<li>'+safeText(item.month)+': '+safeText(item.total)+'</li>').join('')+'</ul></article>' +
+            '</div>' +
+            '<ul style="font-size:.76rem;color:var(--texto-secundario)">'+(fireHistory.limitations||[]).map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>' +
+            '<small>Actualizado: '+safeText(fireHistory.updatedAt || fireHistoryEntry.updatedAt || 'Fecha no informada')+'</small>'
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">No hay una consulta histórica o importación CSV guardada para esta geometría.</p>') +
+          '<p style="font-size:.76rem;color:var(--texto-secundario)">Los focos térmicos no son incendios confirmados. Los días o sensores sin cobertura no se interpretan como ausencia de focos.</p></section>'
+        ) : '';
+
         const fieldGeometry = parsedGeom?.geometry;
         const fieldVertices = fieldGeometry?.type === 'Polygon'
           ? (fieldGeometry.coordinates?.[0]?.length || 0)
@@ -689,6 +711,7 @@
         analysisContainer.innerHTML = `
           ${fieldHTML}
           ${fireHTML}
+          ${fireHistoryHTML}
           ${forestCandidatesHTML}
           ${forestHTML}
           ${inventoryHTML}
