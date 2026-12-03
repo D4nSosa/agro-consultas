@@ -575,6 +575,28 @@
           '<small>Actualizado: '+safeText(terrainEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
         ) : '';
 
+        const spectralSurfacesHTML = spectral?.status === 'REAL' ? Object.entries(spectral.surfaces || {}).map(([key,surface]) => {
+          const sourceRows = Array.isArray(surface?.values) ? surface.values.slice(0,48) : [];
+          const columns = Math.min(48, ...sourceRows.map(row => Array.isArray(row) ? row.length : 0));
+          if (!sourceRows.length || !columns) return '';
+          const rows = sourceRows.length;
+          const sample = sourceRows.flatMap(row => Array.isArray(row) ? row.slice(0,columns) : [])
+            .filter(value => value !== null && value !== undefined && Number.isFinite(Number(value))).map(Number);
+          if (!sample.length) return '';
+          const min = Math.min(...sample), max = Math.max(...sample);
+          const palette = ['#440154','#3b528b','#21918c','#5ec962','#fde725'];
+          const rects = sourceRows.map((row,y) => (Array.isArray(row) ? row.slice(0,columns) : []).map((value,x) => {
+            if (value === null || value === undefined || !Number.isFinite(Number(value))) return '';
+            const ratio = max > min ? Math.max(0,Math.min(1,(Number(value)-min)/(max-min))) : 0.5;
+            const color = palette[Math.min(palette.length-1,Math.floor(ratio*(palette.length-1)+0.5))];
+            return '<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+color+'"/>';
+          }).join('')).join('');
+          return '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px;margin-top:10px"><strong>Superficie espacial · '+safeText(key.toUpperCase())+'</strong>' +
+            '<svg viewBox="0 0 '+columns+' '+rows+'" preserveAspectRatio="none" role="img" aria-label="Proyección 2D de la muestra espacial '+safeText(key.toUpperCase())+'" style="display:block;width:100%;height:190px;margin-top:8px;background:var(--bg-principal);image-rendering:pixelated">'+rects+'</svg>' +
+            '<div style="height:8px;border-radius:8px;margin-top:7px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)"></div>' +
+            '<small>Proyección 2D de la muestra del visor 3D · '+rows+' filas × '+columns+' columnas · rango de muestra '+reportNumber(min,3)+'–'+reportNumber(max,3)+'. Celdas sin datos quedan transparentes.</small></article>';
+        }).join('') : '';
+
         const spectralHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
           '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
           '<h2 style="margin:0 0 8px;color:var(--verde-principal)">🛰️ Índices multiespectrales · Forestal</h2>' +
@@ -582,7 +604,7 @@
             '<p style="font-size:.82rem;color:var(--texto-secundario)">'+safeText(spectral.source || 'Sentinel-2 / Landsat STAC')+' · escena '+safeText(spectral.productId || 'No informada')+' · adquisición '+safeText(spectral.date || 'No informada')+' · resolución '+reportNumber(spectral.resolution,0)+' m · máscara '+safeText(spectral.qualityMask || 'No informada')+'.</p>' +
             '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
             (Object.entries(spectral.indices||{}).map(([key,item])=>'<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>'+safeText(item.label||key.toUpperCase())+'</strong><div style="font-size:1.2rem;font-weight:700;margin:5px 0">'+(item.status==='REAL'?reportNumber(item.mean,3):'No disponible')+'</div><small>Mediana '+reportNumber(item.median,3)+' · píxeles válidos '+safeText(item.sampleCount??'N/D')+'</small>'+(item.status!=='REAL'?'<p style="font-size:.76rem;color:var(--texto-secundario)">'+safeText(item.message||'No disponible')+'</p>':'')+'</article>').join('')||'<p>No se guardaron índices.</p>') +
-            '</div><ul style="font-size:.76rem;color:var(--texto-secundario);margin-top:10px">'+(spectral.limitations||[]).map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>'
+            '</div>'+spectralSurfacesHTML+'<ul style="font-size:.76rem;color:var(--texto-secundario);margin-top:10px">'+(spectral.limitations||[]).map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>'
           : '<p style="font-size:.84rem;color:var(--texto-secundario)">'+(spectral ? safeText(spectral.message || 'El análisis espectral no produjo índices válidos.') : 'No hay un análisis multiespectral guardado para esta geometría. Ejecutá “Calcular índices espectrales” desde Forestal.')+'</p>') +
           '<small>Actualizado: '+safeText(spectralEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
         ) : '';

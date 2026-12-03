@@ -160,3 +160,11 @@ test('unified report includes saved historical fire analysis summaries', async (
   const firePage = await readFile(new URL('../incendios.html', import.meta.url), 'utf8');
   assert.match(firePage, /persistFireReportSection\('fire-history'/);
 });
+
+
+test('unified report includes a static projection of saved spectral 3D samples', () => {
+  assert.match(report, /spectralSurfacesHTML/);
+  assert.match(report, /Superficie espacial/);
+  assert.match(report, /surface\.values/);
+  assert.match(report, /Celdas sin datos quedan transparentes/);
+});

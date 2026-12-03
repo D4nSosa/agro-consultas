@@ -14,6 +14,7 @@ Revisión de la base de producción `main` en `4ba726fcb4d399fe2276937c1dd809ca3
 - Persistir Sentinel-1 exitoso como `agro-sentinel1`, asociado a la geometría del lote.
 - Recuperar ese resultado al volver a Agro sin repetir automáticamente la consulta; una ejecución manual fuerza actualización.
 - Incorporar al informe las secciones guardadas de relieve, índices multiespectrales y Sentinel-1, con estado explícito cuando no existe resultado.
+- Incluir una proyección 2D estática de las muestras espaciales usadas por el visor espectral 3D, con valores NoData transparentes y rango de muestra declarado.
 - Incluir metadatos, estadísticas, distribución, fuente y limitaciones del relieve; mostrar los PNG guardados con leyendas correspondientes a las paletas del backend.
 - Persistir el inventario dasométrico ingresado en campo aunque todavía no exista una comparación Sentinel-2, y reproducirlo en el informe.
 - Persistir las métricas y observaciones RGB/EXIF de fotografías de campo asociadas al lote; se omiten URLs blob temporales y coordenadas GPS EXIF del snapshot compartible.
