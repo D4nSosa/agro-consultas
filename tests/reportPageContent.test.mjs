@@ -102,3 +102,33 @@ test('Agro and Fire modules persist their results for the unified report', async
 test('shared report link discloses that analysis snapshots remain local to the browser', () => {
   assert.match(report, /no viajan dentro del enlace compartido/i);
 });
+
+
+test('unified report renders saved terrain, spectral and Sentinel-1 analyses', () => {
+  assert.match(report, /forest-terrain/);
+  assert.match(report, /forest-spectral/);
+  assert.match(report, /agro-sentinel1/);
+  assert.match(report, /Relieve del lote/);
+  assert.match(report, /Índices multiespectrales/);
+  assert.match(report, /Radar Sentinel-1/);
+});
+
+test('raster previews in the report support accessible zoom without querying sources', () => {
+  assert.match(report, /data-report-raster-zoom/);
+  assert.match(report, /report-raster-zoom-dialog/);
+  assert.doesNotMatch(report, /fetch\(/);
+});
+
+test('Agro persists successful Sentinel-1 lot results and restores them without rerunning', async () => {
+  const agro = await readFile(new URL('../script.js', import.meta.url), 'utf8');
+  assert.match(agro, /sections\?\.\['agro-sentinel1'\]/);
+  assert.match(agro, /saveReportSection\(geom, 'agro-sentinel1'/);
+  assert.match(agro, /if \(!sarRes\) sarRes = await getSentinel1SarAnalysis/);
+});
+
+test('terrain raster previews explain the palette and can be enlarged', () => {
+  const forestPage = await readFile(new URL('../forestal.html', import.meta.url), 'utf8');
+  assert.match(forestPage, /data-terrain-zoom/);
+  assert.match(forestPage, /Azul: valores bajos/);
+  assert.match(forestPage, /Verde: pendientes bajas/);
+});

@@ -491,6 +491,69 @@
             </div>
             <p style="font-size:.76rem;color:var(--texto-secundario);margin-top:10px">Los productos globales no identifican por sí solos bosque nativo frente a plantaciones; pérdida de cobertura no equivale automáticamente a deforestación ni a incumplimiento legal.</p>
           </section>` : '';
+        const terrainHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">⛰️ Relieve del lote · Copernicus DEM GLO-30</h2>' +
+          (terrain?.status === 'REAL' ?
+            '<p style="font-size:.82rem;color:var(--texto-secundario)">Modelo digital de superficie (DSM) · resolución '+reportNumber(terrain.resolution,0)+' m · '+safeText(terrain.horizontalCrs || 'CRS no informado')+' · datum vertical '+safeText(terrain.verticalDatum || 'No informado')+'. Los valores describen la grilla observada, no un relevamiento topográfico.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">' +
+              '<article><small>Elevación media</small><strong style="display:block">'+reportNumber(terrain.elevation?.mean_m)+' m</strong></article>' +
+              '<article><small>Elevación mínima / máxima</small><strong style="display:block">'+reportNumber(terrain.elevation?.min_m)+' / '+reportNumber(terrain.elevation?.max_m)+' m</strong></article>' +
+              '<article><small>Pendiente media / máxima</small><strong style="display:block">'+reportNumber(terrain.slope?.mean_deg)+' / '+reportNumber(terrain.slope?.max_deg)+'°</strong></article>' +
+              '<article><small>Orientación circular media</small><strong style="display:block">'+reportNumber(terrain.aspect?.circular_mean_deg)+'°</strong></article>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px">' +
+              [['Elevación','elevation','m','De menor a mayor elevación: azul → verde → amarillo → rojo. Escala visual entre percentiles 2–98.','linear-gradient(90deg,#275e8e,#59a078,#f4dc78,#b84137)'],
+               ['Pendiente','slope','°','De menor a mayor pendiente: verde → amarillo → naranja → rojo. No representa clases de aptitud.','linear-gradient(90deg,#1a9850,#fee08b,#fdae61,#d73027)']].map(([label,key,unit,explanation,gradient]) => {
+                const preview = safeRasterPreview(terrain.previews?.[key]?.dataUri);
+                const range = terrain.previews?.[key];
+                return '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>Ráster de '+label.toLowerCase()+'</strong>' +
+                  (preview ? '<img class="report-raster-preview" data-report-raster-zoom data-report-raster-label="Ráster de '+label+'" tabindex="0" role="button" alt="Ráster de '+label+'; tocar para ampliar" src="'+safeText(preview)+'" style="margin-top:8px">' : '<p style="font-size:.8rem;color:var(--texto-secundario)">Vista ráster no disponible en el resultado guardado.</p>') +
+                  '<div style="height:9px;border-radius:8px;margin-top:9px;background:'+gradient+'"></div>' +
+                  '<small>Rango visual: '+reportNumber(range?.displayMin,1)+'–'+reportNumber(range?.displayMax,1)+' '+unit+'</small><p style="font-size:.74rem;color:var(--texto-secundario);margin:6px 0 0">'+explanation+'</p></article>';
+              }).join('') +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px">' +
+              '<article><strong>Distribución de pendientes</strong><ul style="font-size:.8rem">'+((terrain.distribution?.slope||[]).map(item=>'<li>'+safeText(item.class)+': '+reportNumber(item.share_percent,1)+'% ('+safeText(item.count)+')</li>').join('')||'<li>No disponible</li>')+'</ul></article>' +
+              '<article><strong>Orientación de laderas</strong><ul style="font-size:.8rem">'+((terrain.distribution?.aspect||[]).map(item=>'<li>'+safeText(item.direction)+': '+reportNumber(item.share_percent,1)+'%</li>').join('')||'<li>No disponible</li>')+'</ul></article>' +
+            '</div>' +
+            '<p style="font-size:.76rem;color:var(--texto-secundario)">Fuente: '+safeText(terrain.source || 'Copernicus DEM GLO-30')+' · '+safeText(terrain.attribution || '')+'</p>' +
+            '<ul style="font-size:.76rem;color:var(--texto-secundario)">'+(terrain.limitations||[]).map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>' +
+            (terrain.catalog?.partial_coverage ? '<p style="font-size:.8rem;color:#b7791f"><strong>Advertencia:</strong> la cobertura de teselas es parcial; interpretar las estadísticas con esa limitación.</p>' : '')
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">'+(terrain ? safeText(terrain.message || 'El análisis de relieve no produjo un ráster válido.') : 'No hay un análisis de relieve guardado para esta geometría. Ejecutá “Analizar relieve del lote” desde Forestal.')+'</p>') +
+          '<p style="font-size:.76rem;color:var(--texto-secundario)">El DSM incluye vegetación y construcciones; no equivale a un modelo de terreno desnudo ni sirve para diseño de drenajes o caminos de precisión.</p>' +
+          '<small>Actualizado: '+safeText(terrainEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
+        ) : '';
+
+        const spectralHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">🛰️ Índices multiespectrales · Forestal</h2>' +
+          (spectral?.status === 'REAL' ?
+            '<p style="font-size:.82rem;color:var(--texto-secundario)">'+safeText(spectral.source || 'Sentinel-2 / Landsat STAC')+' · escena '+safeText(spectral.productId || 'No informada')+' · adquisición '+safeText(spectral.date || 'No informada')+' · resolución '+reportNumber(spectral.resolution,0)+' m · máscara '+safeText(spectral.qualityMask || 'No informada')+'.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
+            (Object.entries(spectral.indices||{}).map(([key,item])=>'<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>'+safeText(item.label||key.toUpperCase())+'</strong><div style="font-size:1.2rem;font-weight:700;margin:5px 0">'+(item.status==='REAL'?reportNumber(item.mean,3):'No disponible')+'</div><small>Mediana '+reportNumber(item.median,3)+' · píxeles válidos '+safeText(item.sampleCount??'N/D')+'</small>'+(item.status!=='REAL'?'<p style="font-size:.76rem;color:var(--texto-secundario)">'+safeText(item.message||'No disponible')+'</p>':'')+'</article>').join('')||'<p>No se guardaron índices.</p>') +
+            '</div><ul style="font-size:.76rem;color:var(--texto-secundario);margin-top:10px">'+(spectral.limitations||[]).map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>'
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">'+(spectral ? safeText(spectral.message || 'El análisis espectral no produjo índices válidos.') : 'No hay un análisis multiespectral guardado para esta geometría. Ejecutá “Calcular índices espectrales” desde Forestal.')+'</p>') +
+          '<small>Actualizado: '+safeText(spectralEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
+        ) : '';
+
+        const sarHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">📡 Radar Sentinel-1 · SAR</h2>' +
+          (sar?.stats ?
+            '<p style="font-size:.82rem;color:var(--texto-secundario)">Resultado guardado desde Agro · '+safeText(sar.date || 'Fecha no informada')+' · escena '+safeText(sar.productId || 'Sentinel-1 GRD')+' · '+safeText(sar.calibrationStatus || 'SIGMA0_ELLIPSOID_CALIBRATED')+'.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
+              '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>VV · σ⁰</strong><div style="font-size:1.2rem;font-weight:700">'+reportNumber(sar.stats.vv_mean_db)+' dB</div><small>Lineal: '+reportNumber(sar.stats.vv_mean_sigma0,4)+' · muestras: '+safeText(sar.stats.vvSampleCount??'N/D')+'</small></article>' +
+              '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>VH · σ⁰</strong><div style="font-size:1.2rem;font-weight:700">'+reportNumber(sar.stats.vh_mean_db)+' dB</div><small>Lineal: '+reportNumber(sar.stats.vh_mean_sigma0,4)+' · muestras: '+safeText(sar.stats.vhSampleCount??'N/D')+'</small></article>' +
+              '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>Calibración</strong><div>'+safeText(sar.calibrationStatus || 'Sigma0 elipsoidal')+'</div><small>Ruido térmico: '+(sar.calibration?.thermalNoiseRemovalApplied===true?'corregido':'no corregido')+'</small></article>' +
+            '</div>' +
+            ((sar.calibration?.thermalNoiseWarnings||[]).length?'<ul style="font-size:.78rem;color:var(--texto-secundario)">'+sar.calibration.thermalNoiseWarnings.map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>':'') +
+            ((sar.limitations||[]).length?'<ul style="font-size:.78rem;color:var(--texto-secundario)">'+sar.limitations.map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>':'')
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">No hay un análisis Sentinel-1 guardado para esta geometría. Ejecutá la consulta radar desde Agro para incorporarlo al informe.</p>') +
+          '<p style="font-size:.76rem;color:var(--texto-secundario)">σ⁰ elipsoidal no equivale a RTC gamma⁰-terrain ni permite inferir directamente humedad del suelo, biomasa, especie o sanidad.</p>' +
+          '<small>Actualizado: '+safeText(sarEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
+        ) : '';
+
         const fireLotEntry = reportSections['fire-lot'] || null;
         const fireLotData = fireLotEntry?.payload || null;
         const forecastEntry = reportSections['fire-forecast'] || null;
@@ -538,6 +601,9 @@
           ${fireHTML}
           ${forestCandidatesHTML}
           ${forestHTML}
+          ${terrainHTML}
+          ${spectralHTML}
+          ${sarHTML}
           ${territorialAnalysisHTML}
 
           <h2 style="margin-top: 0; color: var(--verde-principal); font-size: 1.3rem; border-bottom: 2px solid var(--verde-principal); padding-bottom: 8px; margin-bottom: 15px;">

@@ -855,7 +855,7 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
     return;
   }
 
-  if (!manual) {
+  if (!manual && !savedSar?.stats) {
     container.innerHTML = `
       <div style="border: 1px solid var(--borde-suave); border-radius: 8px; padding: 14px;">
         <h4 style="margin: 0 0 6px 0;">📡 Radar satelital Sentinel-1</h4>
@@ -882,7 +882,9 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
   `;
 
   const targetGeom = geom || { type: "Point", coordinates: [lng, lat] };
-  const renderRetryState = (message) => {
+  // Recover the last successful SAR result for this exact lot. Manual runs refresh it.
+  const savedSar = !manual && geom ? getReportSnapshot(geom)?.sections?.['agro-sentinel1']?.payload || null : null;
+  const renderRetryState = (message) => {}
     container.innerHTML = `
       <div style="background: rgba(231, 76, 60, 0.08); border: 1px solid rgba(231, 76, 60, 0.3); border-radius: 8px; padding: 15px;">
         <h4 style="margin: 0 0 6px 0; color: #c0392b;">📡 OBSERVACIONES RADAR SAR NO DISPONIBLES</h4>
@@ -897,11 +899,11 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
     }, { once: true });
   };
 
-  let sarRes = null;
+  let sarRes = savedSar;
   try {
     // La consulta se ejecuta únicamente por acción del usuario y no tiene un
     // timeout artificial de 15 s: el análisis principal ya terminó.
-    sarRes = await getSentinel1SarAnalysis(targetGeom);
+    if (!sarRes) sarRes = await getSentinel1SarAnalysis(targetGeom);
   } catch (error) {
     console.warn("[Agro-Consultas] Radar SAR no disponible:", error);
     renderRetryState(error?.message || "No se pudo conectar con el servicio Sentinel-1.");
@@ -911,6 +913,18 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
   if (!sarRes || sarRes.status === "UNAVAILABLE" || !sarRes.stats) {
     renderRetryState(sarRes?.message || "No se encontraron escenas radar válidas para la ubicación seleccionada.");
     return;
+  }
+
+  // Persist only polygon analyses, bound to the exact geometry used by Sentinel-1.
+  if (geom && ['Polygon', 'MultiPolygon'].includes(geom.type)) {
+    try {
+      saveReportSection(geom, 'agro-sentinel1', sarRes, {
+        module: 'agro',
+        source: 'Sentinel-1 GRD · sigma0 elipsoidal'
+      });
+    } catch (error) {
+      console.warn('[Agro-Consultas] No se pudo guardar Sentinel-1 para Informes:', error.message);
+    }
   }
 
   const s = sarRes.stats;
