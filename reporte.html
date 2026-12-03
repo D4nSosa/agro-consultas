@@ -714,6 +714,7 @@
         ) : '';
 
         const fieldGeometry = parsedGeom?.geometry;
+        const fieldGps = parsedGeom?.properties?.gps || null;
         const fieldVertices = fieldGeometry?.type === 'Polygon'
           ? (fieldGeometry.coordinates?.[0]?.length || 0)
           : fieldGeometry?.type === 'MultiPolygon'
@@ -727,8 +728,9 @@
               <div><strong>Tipo de geometría:</strong> ${safeText(fieldGeometry?.type || 'Sin geometría asociada')}</div>
               <div><strong>Vértices del contorno:</strong> ${fieldVertices || 'No aplica / no registrado'}</div>
               <div><strong>Área calculada:</strong> ${geometryArea && !geometryArea.isPoint ? geometryArea.hectares.toLocaleString('es-AR',{maximumFractionDigits:2})+' ha' : 'No corresponde a un polígono'}</div>
+              ${fieldGps ? '<div><strong>Muestras GNSS:</strong> '+safeText(fieldGps.samples ?? 'N/D')+' · muestras de precisión: '+safeText(fieldGps.accuracySamples ?? 'N/D')+'</div><div><strong>Precisión GNSS mediana / máxima:</strong> '+reportNumber(fieldGps.medianAccuracyMeters)+' / '+reportNumber(fieldGps.maxAccuracyMeters)+' m</div><div><strong>Método de área:</strong> '+safeText(fieldGps.areaMethod || 'No informado')+'</div>' : ''}
             </div>
-            <p style="font-size:.78rem;color:var(--texto-secundario);margin:8px 0 0">La geometría compartida desde Tracking GPS se incluye como relevamiento territorial. Este informe no incorpora un historial de recorridos: el módulo actual comparte el polígono/lote, no una bitácora persistente de posiciones.</p>
+            <p style="font-size:.78rem;color:var(--texto-secundario);margin:8px 0 0">La geometría compartida desde Tracking GPS y los metadatos GNSS declarados se incluyen cuando están disponibles. No se conserva una bitácora temporal con posiciones y marcas de tiempo.</p>
           </section>`;
         analysisContainer.innerHTML = `
           ${fieldHTML}

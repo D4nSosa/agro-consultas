@@ -28,5 +28,6 @@ Revisión de la base de producción `main` en `4ba726fcb4d399fe2276937c1dd809ca3
 - El relieve usa Copernicus DEM GLO-30 DSM: incluye vegetación y construcciones y no sustituye topografía de precisión.
 - Sentinel-1 se presenta como sigma0 elipsoidal; no es RTC gamma0-terrain ni medición directa de humedad, biomasa o sanidad.
 - El informe sigue siendo de solo lectura y no vuelve a consultar fuentes.
+- Tracking aporta la geometría y los metadatos GNSS de precisión disponibles; no existe una bitácora temporal persistente de posiciones y marcas de tiempo para reproducir el recorrido.
 - El informe de fotografías conserva metadatos y métricas, no incrusta los archivos originales; las coordenadas EXIF se excluyen por privacidad.
 - CI y despliegue deben confirmarse antes de cerrar la auditoría.

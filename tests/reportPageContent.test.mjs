@@ -168,3 +168,10 @@ test('unified report includes a static projection of saved spectral 3D samples',
   assert.match(report, /surface\?\.values/);
   assert.match(report, /Celdas sin datos quedan transparentes/);
 });
+
+
+test('unified report includes available GPS sampling quality metadata', () => {
+  assert.match(report, /const fieldGps = parsedGeom\?\.properties\?\.gps/);
+  assert.match(report, /Precisión GNSS mediana \/ máxima/);
+  assert.match(report, /No se conserva una bitácora temporal/);
+});
