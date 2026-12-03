@@ -667,6 +667,22 @@ function applyHistory(){
  $('history-years').innerHTML=years.map(x=>'<div class="fire-table-row"><span>'+x.year+'</span><strong>'+x.total+'</strong><span>M '+x.MODIS+'</span><span>V '+x.VIIRS+'</span></div>').join('')||'Sin registros.';
  $('history-months').innerHTML=months.map(x=>'<div class="fire-table-row"><span>'+x.month+'</span><strong>'+x.total+'</strong><span>M '+x.MODIS+'</span><span>V '+x.VIIRS+'</span></div>').join('')||'Sin registros.';
  $('history-status').textContent=filtered.length.toLocaleString('es-AR')+' detecciones '+(lot?'dentro del lote seleccionado':'en el conjunto importado')+' · '+paired.toLocaleString('es-AR')+' coincidencias MODIS/VIIRS exploratorias · '+historySkipped.toLocaleString('es-AR')+' filas descartadas. No son incendios confirmados.';
+ if(lot?.geometry){
+  const sensorCounts=filtered.reduce((counts,feature)=>{const sensor=String(feature?.properties?.sensor||'No identificado');counts[sensor]=(counts[sensor]||0)+1;return counts;},{});
+  persistFireReportSection('fire-history',{
+   source:historyManifest.length?'CSV histórico importado por el usuario':'NASA FIRMS',
+   from:$('history-from').value||null,
+   to:$('history-to').value||null,
+   detectionsCount:filtered.length,
+   sensorCounts,
+   years,
+   months,
+   pairedCoincidences:paired,
+   skippedRows:historySkipped,
+   updatedAt:new Date().toISOString(),
+   limitations:['Los focos son anomalías térmicas satelitales, no incendios confirmados.','Los días o sensores sin cobertura publicada no se interpretan como ausencia de focos.']
+  });
+ }
 }
 $('history-query').addEventListener('click',queryHistory);$('history-export').addEventListener('click',downloadHistoryCsv);$('history-files').addEventListener('change',loadHistory);$('history-manifest').addEventListener('click',downloadHistoryManifest);$('history-apply').addEventListener('click',applyHistory);$('history-from').addEventListener('change',applyHistory);$('history-to').addEventListener('change',applyHistory);$('history-clear').addEventListener('click',()=>{history=[];historySkipped=0;$('history-files').value='';$('history-status').textContent='Sin registros históricos cargados.';$('history-years').textContent='Sin registros.';$('history-months').textContent='Sin registros.';$('history-clear').disabled=true;$('history-apply').disabled=true;$('history-manifest').disabled=true;historyManifest=[];});
 map.on('zoomend',drawDetections);$('national-view').addEventListener('click',showArgentina);$('refresh').addEventListener('click',refresh);$('satellite').addEventListener('click',()=>{if(!map.hasLayer(satellite))satellite.addTo(map);if(map.hasLayer(streets))map.removeLayer(streets);saveFireMapPreferences({baseMap:'satellite'});});$('streets').addEventListener('click',()=>{if(!map.hasLayer(streets))streets.addTo(map);if(map.hasLayer(satellite))map.removeLayer(satellite);saveFireMapPreferences({baseMap:'streets'});});['show-modis','show-viirs','show-goes'].forEach(id=>$(id).addEventListener('change',drawDetections));

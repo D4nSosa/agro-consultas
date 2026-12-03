@@ -77,7 +77,7 @@ test('Agro never runs the heavy Sentinel-1 raster processing during the main loc
   const start = script.indexOf('export async function renderSarRadarUI');
   const end = script.indexOf('Renderiza la capa visual de aptitud', start);
   const radarFunction = script.slice(start, end);
-  assert.ok(radarFunction.includes('if (!manual)'));
+  assert.ok(radarFunction.includes('if (!manual && !savedSar?.stats)'));
   assert.ok(radarFunction.includes('btn-run-agro-sar'));
   assert.ok(radarFunction.includes('renderSarRadarUI(lat, lng, geom, true)'));
   assert.ok(script.includes("await ejecutarEtapaConTimeout("));
@@ -91,7 +91,7 @@ test('map and GPS selection call the SAR renderer in lazy mode and close the glo
   const start = script.indexOf('export async function renderSarRadarUI');
   const end = script.indexOf('Renderiza la capa visual de aptitud', start);
   const radarFunction = script.slice(start, end);
-  assert.ok(radarFunction.includes('if (!manual)'));
+  assert.ok(radarFunction.includes('if (!manual && !savedSar?.stats)'));
   assert.ok(radarFunction.includes('btn-run-agro-sar'));
 });
 

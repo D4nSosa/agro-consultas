@@ -942,6 +942,26 @@
         const status = document.getElementById('forest-terrain-status');
         const output = document.getElementById('forest-terrain-output');
         const button = document.getElementById('forest-terrain-run');
+        if (output && !output.dataset.zoomBound) {
+          output.dataset.zoomBound = 'true';
+          output.addEventListener('click', event => {
+            const trigger = event.target.closest('[data-terrain-zoom]');
+            if (!trigger) return;
+            let dialog = document.getElementById('forest-terrain-zoom-dialog');
+            if (!dialog) {
+              dialog = document.createElement('dialog');
+              dialog.id = 'forest-terrain-zoom-dialog';
+              dialog.style.cssText = 'width:min(96vw,1100px);max-width:96vw;max-height:94vh;padding:12px;border:1px solid var(--borde-suave);border-radius:12px;background:var(--bg-principal);color:var(--texto-principal)';
+              dialog.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px"><strong>Ráster ampliado</strong><button type="button" class="btn outline" id="forest-terrain-zoom-close">Cerrar</button></div><img alt="Ráster ampliado" style="display:block;width:100%;max-height:80vh;object-fit:contain;image-rendering:pixelated">';
+              document.body.appendChild(dialog);
+              dialog.querySelector('#forest-terrain-zoom-close').addEventListener('click', () => dialog.close());
+              dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+            }
+            dialog.querySelector('strong').textContent = trigger.dataset.terrainZoom || 'Ráster ampliado';
+            dialog.querySelector('img').src = trigger.querySelector('img')?.src || '';
+            if (typeof dialog.showModal === 'function') dialog.showModal();
+          });
+        }
         const escapeTerrain = value => String(value ?? '').replace(/[&<>"']/g, char => ({
           '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
         })[char]);
@@ -990,13 +1010,15 @@
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px;">
               <article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px;">
                 <strong>Modelo de elevación · vista raster</strong>
-                ${payload.previews?.elevation?.dataUri ? `<img src="${escapeTerrain(payload.previews.elevation.dataUri)}" alt="Vista raster de elevación" style="width:100%;max-height:240px;object-fit:contain;margin-top:8px;background:var(--bg-principal);border-radius:6px;" />` : '<p>Vista raster no disponible.</p>'}
-                <small>Rango visual: ${Number(payload.previews?.elevation?.displayMin).toFixed(1)}–${Number(payload.previews?.elevation?.displayMax).toFixed(1)} m</small>
+                ${payload.previews?.elevation?.dataUri ? `<button type="button" data-terrain-zoom="Modelo de elevación" aria-label="Ampliar modelo de elevación" style="display:block;width:100%;padding:0;border:0;background:transparent;cursor:zoom-in"><img src="${escapeTerrain(payload.previews.elevation.dataUri)}" alt="Vista raster de elevación; tocar para ampliar" style="width:100%;max-height:240px;object-fit:contain;margin-top:8px;background:var(--bg-principal);border-radius:6px;" /></button>` : '<p>Vista raster no disponible.</p>'}
+                <div style="height:9px;border-radius:8px;margin-top:9px;background:linear-gradient(90deg,#275e8e,#59a078,#f4dc78,#b84137)"></div>
+                <small>Azul: valores bajos · verde/amarillo: intermedios · rojo: valores altos. Rango visual P2–P98: ${Number(payload.previews?.elevation?.displayMin).toFixed(1)}–${Number(payload.previews?.elevation?.displayMax).toFixed(1)} m. No representa aptitud.</small>
               </article>
               <article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px;">
                 <strong>Pendiente · vista raster</strong>
-                ${payload.previews?.slope?.dataUri ? `<img src="${escapeTerrain(payload.previews.slope.dataUri)}" alt="Vista raster de pendiente" style="width:100%;max-height:240px;object-fit:contain;margin-top:8px;background:var(--bg-principal);border-radius:6px;" />` : '<p>Vista raster no disponible.</p>'}
-                <small>Rango visual: ${Number(payload.previews?.slope?.displayMin).toFixed(1)}–${Number(payload.previews?.slope?.displayMax).toFixed(1)}°</small>
+                ${payload.previews?.slope?.dataUri ? `<button type="button" data-terrain-zoom="Modelo de pendiente" aria-label="Ampliar modelo de pendiente" style="display:block;width:100%;padding:0;border:0;background:transparent;cursor:zoom-in"><img src="${escapeTerrain(payload.previews.slope.dataUri)}" alt="Vista raster de pendiente; tocar para ampliar" style="width:100%;max-height:240px;object-fit:contain;margin-top:8px;background:var(--bg-principal);border-radius:6px;" /></button>` : '<p>Vista raster no disponible.</p>'}
+                <div style="height:9px;border-radius:8px;margin-top:9px;background:linear-gradient(90deg,#1a9850,#fee08b,#fdae61,#d73027)"></div>
+                <small>Verde: pendientes bajas · amarillo: intermedias · naranja/rojo: altas. Rango visual P2–P98: ${Number(payload.previews?.slope?.displayMin).toFixed(1)}–${Number(payload.previews?.slope?.displayMax).toFixed(1)}°. No representa clases de aptitud.</small>
               </article>
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px;">
@@ -1217,6 +1239,25 @@
           resultsBox.textContent = 'Procesando fotografías RGB y extrayendo EXIF…';
           try {
             const analyses = await analyzeUploadedImages(files);
+            const activeFeature = forestMap?.getCurrentFeature?.() || getLotContext();
+            if (activeFeature?.geometry && ['Polygon', 'MultiPolygon'].includes(activeFeature.geometry.type)) {
+              const reportableAnalyses = analyses.map(({ previewUrl, ...analysis }) => ({
+                ...analysis,
+                // Do not copy exact EXIF coordinates into a shareable report snapshot.
+                exif: analysis.exif ? { ...analysis.exif, gps: undefined } : analysis.exif,
+                visualAnalysis: analysis.visualAnalysis ? {
+                  ...analysis.visualAnalysis,
+                  observado: String(analysis.visualAnalysis.observado || '').split(' GPS EXIF:')[0] +
+                    (analysis.exif?.hasGps ? ' GPS EXIF: disponible (coordenadas omitidas).' : ' GPS EXIF: no disponible.')
+                } : analysis.visualAnalysis
+              }));
+              persistForestSection(activeFeature.geometry, 'forest-photo-analysis', {
+                status: 'REAL',
+                analyzedAt: new Date().toISOString(),
+                imageCount: reportableAnalyses.length,
+                analyses: reportableAnalyses
+              }, { module: 'forestal', source: 'Fotografías de campo aportadas por el usuario · EXIF y métricas RGB' });
+            }
             const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({
               '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             })[char]);
@@ -1285,6 +1326,13 @@
 
       document.getElementById('btn-calc-inv').addEventListener('click', () => {
         const inv = calcularInventarioCampo();
+        const activeFeature = forestMap?.getCurrentFeature?.() || getLotContext();
+        if (activeFeature?.geometry && ['Polygon', 'MultiPolygon'].includes(activeFeature.geometry.type)) {
+          persistForestSection(activeFeature.geometry, 'forest-inventory', inv, {
+            module: 'forestal',
+            source: 'Inventario dasométrico de campo ingresado por el usuario'
+          });
+        }
         if (currentAnalysisData) {
           currentAnalysisData.inventory = inv;
           reportComp.renderReport(currentAnalysisData);

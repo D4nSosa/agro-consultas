@@ -34,6 +34,10 @@
     #report-analysis-container *{box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}
     #report-analysis-container img,#report-analysis-container svg,#report-analysis-container canvas{height:auto}
     #report-analysis-container pre{white-space:pre-wrap;word-break:break-word}
+    #report-analysis-container .report-raster-preview{display:block;width:100%;max-height:260px;object-fit:contain;background:var(--bg-principal);border:1px solid var(--borde-suave);border-radius:7px;cursor:zoom-in}
+    #report-raster-zoom-dialog{width:min(96vw,1100px);max-width:96vw;max-height:94vh;padding:12px;border:1px solid var(--borde-suave);border-radius:12px;background:var(--bg-principal);color:var(--texto-principal)}
+    #report-raster-zoom-dialog::backdrop{background:rgba(0,0,0,.82)}
+    #report-raster-zoom-dialog img{display:block;width:100%;max-height:80vh;object-fit:contain;image-rendering:pixelated}
     #report-analysis-container table{display:block;width:100%;max-width:100%;overflow-x:auto;border-collapse:collapse}
     #report-analysis-container section,#report-analysis-container article{min-width:0;max-width:100%}
     #report-map{width:100%;max-width:100%}
@@ -375,6 +379,36 @@
 
       // Construir informe unificado desde resultados guardados
       const analysisContainer = document.getElementById('report-analysis-container');
+      if (analysisContainer && !analysisContainer.dataset.rasterZoomBound) {
+        analysisContainer.dataset.rasterZoomBound = 'true';
+        const openRaster = image => {
+          let dialog = document.getElementById('report-raster-zoom-dialog');
+          if (!dialog) {
+            dialog = document.createElement('dialog');
+            dialog.id = 'report-raster-zoom-dialog';
+            dialog.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px"><strong>Vista ampliada del ráster</strong><button type="button" id="report-raster-zoom-close" class="btn outline">Cerrar</button></div><img alt="Ráster ampliado">';
+            document.body.appendChild(dialog);
+            dialog.querySelector('#report-raster-zoom-close').addEventListener('click', () => dialog.close());
+            dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+          }
+          dialog.querySelector('strong').textContent = image.dataset.reportRasterLabel || 'Vista ampliada del ráster';
+          const enlarged = dialog.querySelector('img');
+          enlarged.src = image.src;
+          enlarged.alt = image.alt || 'Ráster ampliado';
+          if (typeof dialog.showModal === 'function') dialog.showModal();
+        };
+        analysisContainer.addEventListener('click', event => {
+          const image = event.target.closest('[data-report-raster-zoom]');
+          if (image) openRaster(image);
+        });
+        analysisContainer.addEventListener('keydown', event => {
+          const image = event.target.closest('[data-report-raster-zoom]');
+          if (image && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            openRaster(image);
+          }
+        });
+      }
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
         analysisContainer.innerHTML = `<p style="color:#c0392b;">No se especificaron coordenadas válidas para generar el informe.</p>`;
         return;
@@ -425,6 +459,16 @@
         // No busca escenas ni ejecuta análisis forestales desde esta pantalla.
         const forestSections = reportSections;
         const forestAnalysis = forestSections['forest-sentinel2']?.payload || null;
+        const terrainEntry = forestSections['forest-terrain'] || null;
+        const terrain = terrainEntry?.payload || null;
+        const spectralEntry = forestSections['forest-spectral'] || null;
+        const spectral = spectralEntry?.payload || null;
+        const sarEntry = reportSections['agro-sentinel1'] || null;
+        const sar = sarEntry?.payload || null;
+        const inventoryEntry = forestSections['forest-inventory'] || null;
+        const inventory = inventoryEntry?.payload || forestAnalysis?.inventory || null;
+        const photoEntry = forestSections['forest-photo-analysis'] || null;
+        const photoAnalysis = photoEntry?.payload || null;
         const prodA = forestAnalysis?.products?.productA || null;
         const prodB = forestAnalysis?.products?.productB || null;
         const changes = forestAnalysis?.changes || {};
@@ -439,6 +483,12 @@
             return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
           } catch (_) { return null; }
         };
+        const safeRasterPreview = value => typeof value === 'string' &&
+          value.length <= 5000000 &&
+          /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : null;
+        const reportNumber = (value, digits = 2) =>
+          value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
+            ? Number(value).toFixed(digits) : 'N/D';
         const renderScene = (product, label, color) => {
           if (!product) return '<p style="font-size:.82rem;color:var(--texto-secundario)">No hay escena registrada para esta fecha.</p>';
           const preview = safeImage(product.assets?.thumbnail || product.assets?.visual);
@@ -491,10 +541,137 @@
             </div>
             <p style="font-size:.76rem;color:var(--texto-secundario);margin-top:10px">Los productos globales no identifican por sí solos bosque nativo frente a plantaciones; pérdida de cobertura no equivale automáticamente a deforestación ni a incumplimiento legal.</p>
           </section>` : '';
+        const terrainHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">⛰️ Relieve del lote · Copernicus DEM GLO-30</h2>' +
+          (terrain?.status === 'REAL' ?
+            '<p style="font-size:.82rem;color:var(--texto-secundario)">Modelo digital de superficie (DSM) · resolución '+reportNumber(terrain.resolution,0)+' m · '+safeText(terrain.horizontalCrs || 'CRS no informado')+' · datum vertical '+safeText(terrain.verticalDatum || 'No informado')+'. Los valores describen la grilla observada, no un relevamiento topográfico.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">' +
+              '<article><small>Elevación media</small><strong style="display:block">'+reportNumber(terrain.elevation?.mean_m)+' m</strong></article>' +
+              '<article><small>Elevación mínima / máxima</small><strong style="display:block">'+reportNumber(terrain.elevation?.min_m)+' / '+reportNumber(terrain.elevation?.max_m)+' m</strong></article>' +
+              '<article><small>Pendiente media / máxima</small><strong style="display:block">'+reportNumber(terrain.slope?.mean_deg)+' / '+reportNumber(terrain.slope?.max_deg)+'°</strong></article>' +
+              '<article><small>Orientación circular media</small><strong style="display:block">'+reportNumber(terrain.aspect?.circular_mean_deg)+'°</strong></article>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px">' +
+              [['Elevación','elevation','m','De menor a mayor elevación: azul → verde → amarillo → rojo. Escala visual entre percentiles 2–98.','linear-gradient(90deg,#275e8e,#59a078,#f4dc78,#b84137)'],
+               ['Pendiente','slope','°','De menor a mayor pendiente: verde → amarillo → naranja → rojo. No representa clases de aptitud.','linear-gradient(90deg,#1a9850,#fee08b,#fdae61,#d73027)']].map(([label,key,unit,explanation,gradient]) => {
+                const preview = safeRasterPreview(terrain.previews?.[key]?.dataUri);
+                const range = terrain.previews?.[key];
+                return '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>Ráster de '+label.toLowerCase()+'</strong>' +
+                  (preview ? '<img class="report-raster-preview" data-report-raster-zoom data-report-raster-label="Ráster de '+label+'" tabindex="0" role="button" alt="Ráster de '+label+'; tocar para ampliar" src="'+safeText(preview)+'" style="margin-top:8px">' : '<p style="font-size:.8rem;color:var(--texto-secundario)">Vista ráster no disponible en el resultado guardado.</p>') +
+                  '<div style="height:9px;border-radius:8px;margin-top:9px;background:'+gradient+'"></div>' +
+                  '<small>Rango visual: '+reportNumber(range?.displayMin,1)+'–'+reportNumber(range?.displayMax,1)+' '+unit+'</small><p style="font-size:.74rem;color:var(--texto-secundario);margin:6px 0 0">'+explanation+'</p></article>';
+              }).join('') +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px">' +
+              '<article><strong>Distribución de pendientes</strong><ul style="font-size:.8rem">'+((terrain.distribution?.slope||[]).map(item=>'<li>'+safeText(item.class)+': '+reportNumber(item.share_percent,1)+'% ('+safeText(item.count)+')</li>').join('')||'<li>No disponible</li>')+'</ul></article>' +
+              '<article><strong>Orientación de laderas</strong><ul style="font-size:.8rem">'+((terrain.distribution?.aspect||[]).map(item=>'<li>'+safeText(item.direction)+': '+reportNumber(item.share_percent,1)+'%</li>').join('')||'<li>No disponible</li>')+'</ul></article>' +
+            '</div>' +
+            '<p style="font-size:.76rem;color:var(--texto-secundario)">Fuente: '+safeText(terrain.source || 'Copernicus DEM GLO-30')+' · '+safeText(terrain.attribution || '')+'</p>' +
+            '<ul style="font-size:.76rem;color:var(--texto-secundario)">'+(terrain.limitations||[]).map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>' +
+            (terrain.catalog?.partial_coverage ? '<p style="font-size:.8rem;color:#b7791f"><strong>Advertencia:</strong> la cobertura de teselas es parcial; interpretar las estadísticas con esa limitación.</p>' : '')
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">'+(terrain ? safeText(terrain.message || 'El análisis de relieve no produjo un ráster válido.') : 'No hay un análisis de relieve guardado para esta geometría. Ejecutá “Analizar relieve del lote” desde Forestal.')+'</p>') +
+          '<p style="font-size:.76rem;color:var(--texto-secundario)">El DSM incluye vegetación y construcciones; no equivale a un modelo de terreno desnudo ni sirve para diseño de drenajes o caminos de precisión.</p>' +
+          '<small>Actualizado: '+safeText(terrainEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
+        ) : '';
+
+        const spectralSurfacesHTML = spectral?.status === 'REAL' ? Object.entries(spectral.surfaces || {}).map(([key,surface]) => {
+          const sourceRows = Array.isArray(surface?.values) ? surface.values.slice(0,48) : [];
+          const columns = Math.min(48, ...sourceRows.map(row => Array.isArray(row) ? row.length : 0));
+          if (!sourceRows.length || !columns) return '';
+          const rows = sourceRows.length;
+          const sample = sourceRows.flatMap(row => Array.isArray(row) ? row.slice(0,columns) : [])
+            .filter(value => value !== null && value !== undefined && Number.isFinite(Number(value))).map(Number);
+          if (!sample.length) return '';
+          const min = Math.min(...sample), max = Math.max(...sample);
+          const palette = ['#440154','#3b528b','#21918c','#5ec962','#fde725'];
+          const rects = sourceRows.map((row,y) => (Array.isArray(row) ? row.slice(0,columns) : []).map((value,x) => {
+            if (value === null || value === undefined || !Number.isFinite(Number(value))) return '';
+            const ratio = max > min ? Math.max(0,Math.min(1,(Number(value)-min)/(max-min))) : 0.5;
+            const color = palette[Math.min(palette.length-1,Math.floor(ratio*(palette.length-1)+0.5))];
+            return '<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+color+'"/>';
+          }).join('')).join('');
+          return '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px;margin-top:10px"><strong>Superficie espacial · '+safeText(key.toUpperCase())+'</strong>' +
+            '<svg viewBox="0 0 '+columns+' '+rows+'" preserveAspectRatio="none" role="img" aria-label="Proyección 2D de la muestra espacial '+safeText(key.toUpperCase())+'" style="display:block;width:100%;height:190px;margin-top:8px;background:var(--bg-principal);image-rendering:pixelated">'+rects+'</svg>' +
+            '<div style="height:8px;border-radius:8px;margin-top:7px;background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)"></div>' +
+            '<small>Proyección 2D de la muestra del visor 3D · '+rows+' filas × '+columns+' columnas · rango de muestra '+reportNumber(min,3)+'–'+reportNumber(max,3)+'. Celdas sin datos quedan transparentes.</small></article>';
+        }).join('') : '';
+
+        const spectralHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">🛰️ Índices multiespectrales · Forestal</h2>' +
+          (spectral?.status === 'REAL' ?
+            '<p style="font-size:.82rem;color:var(--texto-secundario)">'+safeText(spectral.source || 'Sentinel-2 / Landsat STAC')+' · escena '+safeText(spectral.productId || 'No informada')+' · adquisición '+safeText(spectral.date || 'No informada')+' · resolución '+reportNumber(spectral.resolution,0)+' m · máscara '+safeText(spectral.qualityMask || 'No informada')+'.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
+            (Object.entries(spectral.indices||{}).map(([key,item])=>'<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>'+safeText(item.label||key.toUpperCase())+'</strong><div style="font-size:1.2rem;font-weight:700;margin:5px 0">'+(item.status==='REAL'?reportNumber(item.mean,3):'No disponible')+'</div><small>Mediana '+reportNumber(item.median,3)+' · píxeles válidos '+safeText(item.sampleCount??'N/D')+'</small>'+(item.status!=='REAL'?'<p style="font-size:.76rem;color:var(--texto-secundario)">'+safeText(item.message||'No disponible')+'</p>':'')+'</article>').join('')||'<p>No se guardaron índices.</p>') +
+            '</div>'+spectralSurfacesHTML+'<ul style="font-size:.76rem;color:var(--texto-secundario);margin-top:10px">'+(spectral.limitations||[]).map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>'
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">'+(spectral ? safeText(spectral.message || 'El análisis espectral no produjo índices válidos.') : 'No hay un análisis multiespectral guardado para esta geometría. Ejecutá “Calcular índices espectrales” desde Forestal.')+'</p>') +
+          '<small>Actualizado: '+safeText(spectralEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
+        ) : '';
+
+        const sarHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">📡 Radar Sentinel-1 · SAR</h2>' +
+          (sar?.stats ?
+            '<p style="font-size:.82rem;color:var(--texto-secundario)">Resultado guardado desde Agro · '+safeText(sar.date || 'Fecha no informada')+' · escena '+safeText(sar.productId || 'Sentinel-1 GRD')+' · '+safeText(sar.calibrationStatus || 'SIGMA0_ELLIPSOID_CALIBRATED')+'.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
+              '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>VV · σ⁰</strong><div style="font-size:1.2rem;font-weight:700">'+reportNumber(sar.stats.vv_mean_db)+' dB</div><small>Lineal: '+reportNumber(sar.stats.vv_mean_sigma0,4)+' · muestras: '+safeText(sar.stats.vvSampleCount??'N/D')+'</small></article>' +
+              '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>VH · σ⁰</strong><div style="font-size:1.2rem;font-weight:700">'+reportNumber(sar.stats.vh_mean_db)+' dB</div><small>Lineal: '+reportNumber(sar.stats.vh_mean_sigma0,4)+' · muestras: '+safeText(sar.stats.vhSampleCount??'N/D')+'</small></article>' +
+              '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:10px"><strong>Calibración</strong><div>'+safeText(sar.calibrationStatus || 'Sigma0 elipsoidal')+'</div><small>Ruido térmico: '+(sar.calibration?.thermalNoiseRemovalApplied===true?'corregido':'no corregido')+'</small></article>' +
+            '</div>' +
+            ((sar.calibration?.thermalNoiseWarnings||[]).length?'<ul style="font-size:.78rem;color:var(--texto-secundario)">'+sar.calibration.thermalNoiseWarnings.map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>':'') +
+            ((sar.limitations||[]).length?'<ul style="font-size:.78rem;color:var(--texto-secundario)">'+sar.limitations.map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>':'')
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">No hay un análisis Sentinel-1 guardado para esta geometría. Ejecutá la consulta radar desde Agro para incorporarlo al informe.</p>') +
+          '<p style="font-size:.76rem;color:var(--texto-secundario)">σ⁰ elipsoidal no equivale a RTC gamma⁰-terrain ni permite inferir directamente humedad del suelo, biomasa, especie o sanidad.</p>' +
+          '<small>Actualizado: '+safeText(sarEntry?.updatedAt || 'Fecha no informada')+'</small></section>'
+        ) : '';
+
+        const inventoryHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">🌲 Inventario dasométrico de campo</h2>' +
+          (inventory ? '<p style="font-size:.82rem;color:var(--texto-secundario)">Datos ingresados en el módulo Forestal por el usuario. No son mediciones automáticas del satélite.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">' +
+              '<article><small>Especie</small><strong style="display:block">'+safeText(inventory.especie || 'No especificada')+'</strong></article>' +
+              '<article><small>DAP</small><strong style="display:block">'+reportNumber(inventory.dap)+' cm</strong></article>' +
+              '<article><small>Altura</small><strong style="display:block">'+reportNumber(inventory.altura)+' m</strong></article>' +
+              '<article><small>Densidad</small><strong style="display:block">'+reportNumber(inventory.densidad,0)+' pies/ha</strong></article>' +
+              '<article><small>Área basal</small><strong style="display:block">'+reportNumber(inventory.areaBasalHa)+' m²/ha</strong></article>' +
+              '<article><small>Volumen</small><strong style="display:block">'+reportNumber(inventory.volumenHa)+' m³/ha</strong></article>' +
+            '</div>' +
+            '<p style="font-size:.82rem;margin-top:10px"><strong>Lectura silvícola:</strong> '+safeText(inventory.evalSilvicola || inventory.prescripcion || 'No informada')+'</p>' +
+            '<small>Actualizado: '+safeText(inventoryEntry?.updatedAt || 'Fecha no informada')+' · '+safeText(inventoryEntry?.source || 'Inventario de campo')+'</small>'
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">No hay un inventario dasométrico guardado para esta geometría. Los valores requieren carga y validación de campo.</p>') +
+          '</section>'
+        ) : '';
+
+        const photoAnalysisHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">📷 Fotografías de campo · análisis RGB y EXIF</h2>' +
+          (Array.isArray(photoAnalysis?.analyses) && photoAnalysis.analyses.length ?
+            '<p style="font-size:.82rem;color:var(--texto-secundario)">Se incluyen los metadatos y resultados de las fotografías procesadas. Las imágenes originales no se incrustan en el informe porque sus URLs temporales del navegador no son persistentes.</p>' +
+            photoAnalysis.analyses.map(item => {
+              const metrics = item.visualMetrics || {};
+              const exif = item.exif || {};
+              return '<article style="border:1px solid var(--borde-suave);border-radius:8px;padding:12px;margin-top:10px">' +
+                '<strong>'+safeText(item.filename || 'Fotografía')+'</strong>' +
+                '<div style="font-size:.8rem;color:var(--texto-secundario);margin:5px 0">Dimensiones: '+safeText(item.dimensions || 'N/D')+' · Fecha EXIF: '+safeText(exif.date || 'N/D')+' · Cámara: '+safeText(exif.camera || 'N/D')+' · GPS EXIF: '+(exif.hasGps ? 'presente (coordenadas omitidas)' : 'no disponible')+'</div>' +
+                '<div style="font-size:.82rem">ExG: '+reportNumber(metrics.exg,3)+' · VARI: '+reportNumber(metrics.vari,3)+' · GLI: '+reportNumber(metrics.gli,3)+' · Dominancia verde: '+reportNumber(metrics.greenDominancePercent,1)+'% · Muestra: '+safeText(metrics.sampleCount ?? 'N/D')+' píxeles</div>' +
+                '<p style="font-size:.82rem"><strong>Observado:</strong> '+safeText(item.visualAnalysis?.observado || 'No disponible')+'</p>' +
+                '<p style="font-size:.82rem"><strong>Lectura preliminar:</strong> '+safeText(item.visualAnalysis?.inferido || 'No disponible')+'</p>' +
+                '<small style="color:var(--texto-secundario)">'+safeText(item.visualAnalysis?.noDeterminable || 'Los índices RGB no equivalen a NDVI/NDRE ni diagnostican por sí solos el estado sanitario.')+'</small>' +
+              '</article>';
+            }).join('') +
+            '<small>Procesadas: '+safeText(photoAnalysis.imageCount || photoAnalysis.analyses.length)+' · '+safeText(photoAnalysis.analyzedAt || photoEntry.updatedAt || 'Fecha no informada')+'</small>'
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">No hay fotografías de campo analizadas y guardadas para esta geometría.</p>') +
+          '</section>'
+        ) : '';
+
         const fireLotEntry = reportSections['fire-lot'] || null;
         const fireLotData = fireLotEntry?.payload || null;
         const forecastEntry = reportSections['fire-forecast'] || null;
         const fireForecast = forecastEntry?.payload || null;
+        const fireHistoryEntry = reportSections['fire-history'] || null;
+        const fireHistory = fireHistoryEntry?.payload || null;
         const insideFire = Array.isArray(fireLotData?.detections) ? fireLotData.detections : [];
         const insideGoes = Array.isArray(fireLotData?.goes) ? fireLotData.goes : [];
         const fireHTML = `
@@ -516,7 +693,28 @@
             <p style="font-size:.75rem;color:var(--texto-secundario)">El pronóstico es orientativo y no equivale al FWI oficial ni predice igniciones.</p>
           </section>`;
 
+        const fireHistoryHTML = parsedGeom?.geometry && ['Polygon','MultiPolygon'].includes(parsedGeom.geometry.type) ? (
+          '<section style="margin:24px 0;padding:16px;border:1px solid var(--borde-suave);border-radius:10px">' +
+          '<h2 style="margin:0 0 8px;color:var(--verde-principal)">🔥 Histórico de focos térmicos · NASA FIRMS / CSV</h2>' +
+          (fireHistory ? '<p style="font-size:.82rem;color:var(--texto-secundario)">Fuente: '+safeText(fireHistory.source || 'No identificada')+' · período '+safeText(fireHistory.from || 'N/D')+' → '+safeText(fireHistory.to || 'N/D')+'. Resultado guardado desde Incendios.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">' +
+              '<article><small>Detecciones incluidas</small><strong style="display:block">'+safeText(fireHistory.detectionsCount ?? 0)+'</strong></article>' +
+              '<article><small>Coincidencias MODIS/VIIRS</small><strong style="display:block">'+safeText(fireHistory.pairedCoincidences ?? 0)+'</strong></article>' +
+              '<article><small>Filas descartadas</small><strong style="display:block">'+safeText(fireHistory.skippedRows ?? 0)+'</strong></article>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px">' +
+              '<article><strong>Por sensor</strong><ul style="font-size:.8rem">'+Object.entries(fireHistory.sensorCounts||{}).map(([sensor,count])=>'<li>'+safeText(sensor)+': '+safeText(count)+'</li>').join('')+'</ul></article>' +
+              '<article><strong>Por año</strong><ul style="font-size:.8rem">'+(fireHistory.years||[]).map(item=>'<li>'+safeText(item.year)+': '+safeText(item.total)+' (MODIS '+safeText(item.MODIS)+', VIIRS '+safeText(item.VIIRS)+')</li>').join('')+'</ul></article>' +
+              '<article><strong>Por mes</strong><ul style="font-size:.8rem">'+(fireHistory.months||[]).map(item=>'<li>'+safeText(item.month)+': '+safeText(item.total)+'</li>').join('')+'</ul></article>' +
+            '</div>' +
+            '<ul style="font-size:.76rem;color:var(--texto-secundario)">'+(fireHistory.limitations||[]).map(item=>'<li>'+safeText(item)+'</li>').join('')+'</ul>' +
+            '<small>Actualizado: '+safeText(fireHistory.updatedAt || fireHistoryEntry.updatedAt || 'Fecha no informada')+'</small>'
+          : '<p style="font-size:.84rem;color:var(--texto-secundario)">No hay una consulta histórica o importación CSV guardada para esta geometría.</p>') +
+          '<p style="font-size:.76rem;color:var(--texto-secundario)">Los focos térmicos no son incendios confirmados. Los días o sensores sin cobertura no se interpretan como ausencia de focos.</p></section>'
+        ) : '';
+
         const fieldGeometry = parsedGeom?.geometry;
+        const fieldGps = parsedGeom?.properties?.gps || null;
         const fieldVertices = fieldGeometry?.type === 'Polygon'
           ? (fieldGeometry.coordinates?.[0]?.length || 0)
           : fieldGeometry?.type === 'MultiPolygon'
@@ -530,14 +728,21 @@
               <div><strong>Tipo de geometría:</strong> ${safeText(fieldGeometry?.type || 'Sin geometría asociada')}</div>
               <div><strong>Vértices del contorno:</strong> ${fieldVertices || 'No aplica / no registrado'}</div>
               <div><strong>Área calculada:</strong> ${geometryArea && !geometryArea.isPoint ? geometryArea.hectares.toLocaleString('es-AR',{maximumFractionDigits:2})+' ha' : 'No corresponde a un polígono'}</div>
+              ${fieldGps ? '<div><strong>Muestras GNSS:</strong> '+safeText(fieldGps.samples ?? 'N/D')+' · muestras de precisión: '+safeText(fieldGps.accuracySamples ?? 'N/D')+'</div><div><strong>Precisión GNSS mediana / máxima:</strong> '+reportNumber(fieldGps.medianAccuracyMeters)+' / '+reportNumber(fieldGps.maxAccuracyMeters)+' m</div><div><strong>Método de área:</strong> '+safeText(fieldGps.areaMethod || 'No informado')+'</div>' : ''}
             </div>
-            <p style="font-size:.78rem;color:var(--texto-secundario);margin:8px 0 0">La geometría compartida desde Tracking GPS se incluye como relevamiento territorial. Este informe no incorpora un historial de recorridos: el módulo actual comparte el polígono/lote, no una bitácora persistente de posiciones.</p>
+            <p style="font-size:.78rem;color:var(--texto-secundario);margin:8px 0 0">La geometría compartida desde Tracking GPS y los metadatos GNSS declarados se incluyen cuando están disponibles. No se conserva una bitácora temporal con posiciones y marcas de tiempo.</p>
           </section>`;
         analysisContainer.innerHTML = `
           ${fieldHTML}
           ${fireHTML}
+          ${fireHistoryHTML}
           ${forestCandidatesHTML}
           ${forestHTML}
+          ${inventoryHTML}
+          ${photoAnalysisHTML}
+          ${terrainHTML}
+          ${spectralHTML}
+          ${sarHTML}
           ${territorialAnalysisHTML}
 
           <h2 style="margin-top: 0; color: var(--verde-principal); font-size: 1.3rem; border-bottom: 2px solid var(--verde-principal); padding-bottom: 8px; margin-bottom: 15px;">
