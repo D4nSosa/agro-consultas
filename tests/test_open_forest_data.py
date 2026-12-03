@@ -57,6 +57,9 @@ def test_gfw_drivers_returns_open_data_zonal_statistics(monkeypatch):
     assert payload["period"] == "2001–2025"
     assert {item["code"] for item in payload["drivers"]} == {1, 4, 5}
     assert payload["license"] == "CC-BY-4.0"
+    assert payload["area_ha_aoi"] > 0
+    assert payload["valid_area_ha"] == payload["area_ha_total"]
+    assert 0 < payload["valid_area_percent"] <= 100
 
 
 def test_jrc_returns_2020_forest_share_without_treating_zero_as_nodata(monkeypatch):
@@ -73,6 +76,9 @@ def test_jrc_returns_2020_forest_share_without_treating_zero_as_nodata(monkeypat
     assert payload["forest_pixels"] == 2
     assert payload["valid_pixels"] == 4
     assert payload["forest_share_percent"] == 50.0
+    assert payload["area_ha_aoi"] > 0
+    assert payload["valid_area_ha"] > 0
+    assert 0 < payload["valid_area_percent"] <= 100
 
 
 def test_hansen_endpoint_returns_source_period_and_limits(monkeypatch):
@@ -80,13 +86,24 @@ def test_hansen_endpoint_returns_source_period_and_limits(monkeypatch):
         {"loss_by_year": {2024: {"pixels": 2, "area_ha": 0.18}},
          "tree_cover_2000": {"pixel_count": 3, "mean_percent": 65.0,
                              "median_percent": 60.0, "p90_percent": 90.0},
-         "valid_pixels": 3, "tiles_read": 1}
+         "valid_pixels": 3, "valid_area_ha": 2.5, "loss_pixels": 2,
+         "tiles_read": 1, "tiles_with_land": 1, "tiles_expected": 1,
+         "tiles_skipped": 0, "tiles_without_land": 0, "partial_coverage": False}
     ))
     response = client.post("/api/territorial/forest/hansen/analyze", json={"geometry": POLYGON})
     assert response.status_code == 200
     payload = response.json()
     assert payload["loss_by_year"]["2024"]["area_ha"] == 0.18
     assert payload["tree_cover_2000"]["mean_percent"] == 65.0
+    assert payload["valid_pixels"] == 3
+    assert payload["loss_pixels"] == 2
+    assert payload["valid_area_ha"] == 2.5
+    assert payload["area_ha"] > 0
+    assert payload["valid_area_percent"] > 0
+    assert payload["loss_area_ha_total"] == 0.18
+    assert payload["partial_coverage"] is False
+    assert payload["tiles_with_land"] == 1
+    assert payload["tiles_without_land"] == 0
     assert any("plantaciones" in item for item in payload["limitations"])
 
 
@@ -102,9 +119,12 @@ def test_class_area_stats_weights_partial_pixels_to_lot_intersection():
     stats, valid = forest._class_area_stats(
         values, mask, transform, {1}, geometry, "EPSG:4326"
     )
-    full_pixel_area = forest._row_pixel_area_ha(transform, 0)
+    from pyproj import Geod
+    full_pixel = box(-60.0, -30.01, -59.99, -30.0)
+    full_pixel_area_m2, _ = Geod(ellps="WGS84").geometry_area_perimeter(full_pixel)
+    full_pixel_area_ha = abs(full_pixel_area_m2) / 10000.0
     assert valid == 1
-    assert 0 < stats[1]["area_ha"] < full_pixel_area * 0.30
+    assert 0 < stats[1]["area_ha"] < full_pixel_area_ha * 0.30
 
 
 def test_hansen_tile_origins_support_single_tile_small_lot():
@@ -126,3 +146,61 @@ def test_hansen_origins_distinguish_both_tiles_at_the_equator():
     origins = forest._hansen_tile_origins((-60.1, -0.1, -60.05, 0.1))
     assert (-70, 0, "S") in origins
     assert (-70, 0, "N") in origins
+
+
+
+def test_valid_data_mask_excludes_finite_nodata_and_non_finite_values():
+    band = np.ma.array(
+        [[1.0, 255.0], [np.nan, 3.0]],
+        mask=[[False, False], [False, True]],
+    )
+    valid = forest._valid_data_mask(band, nodata=255.0)
+    assert valid.tolist() == [[True, False], [False, False]]
+
+
+def test_valid_data_mask_keeps_zero_as_valid_when_nodata_is_not_zero():
+    band = np.ma.array([[0, 1]], mask=[[False, False]], dtype=np.uint8)
+    valid = forest._valid_data_mask(band, nodata=255)
+    assert valid.tolist() == [[True, True]]
+
+
+
+def test_hansen_lossyear_keeps_zero_as_valid_no_loss_and_excludes_water_and_nodata():
+    values = np.array([[0, 1, 0, 255]], dtype=np.uint8)
+    geometry_mask = np.array([[False, False, False, False]])
+    datamask = np.array([[1, 1, 2, 0]], dtype=np.uint8)
+
+    valid = forest._hansen_valid_mask(values, geometry_mask, datamask, "lossyear")
+    assert valid.tolist() == [[True, True, False, False]]
+
+
+def test_hansen_treecover_uses_only_mapped_land_and_percent_range():
+    values = np.array([[0, 100, 101, 50]], dtype=np.uint8)
+    geometry_mask = np.array([[False, False, False, True]])
+    datamask = np.array([[1, 1, 1, 1]], dtype=np.uint8)
+
+    valid = forest._hansen_valid_mask(values, geometry_mask, datamask, "treecover2000")
+    assert valid.tolist() == [[True, True, False, False]]
+
+def test_forest_raster_window_limits_reject_oversized_reads():
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    import pytest
+
+    window = SimpleNamespace(width=501, height=1000)
+    with pytest.raises(HTTPException) as exc:
+        forest._validate_raster_window_size(window)
+    assert exc.value.status_code == 413
+
+
+def test_forest_raster_window_limits_bound_cumulative_hansen_tiles():
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    import pytest
+
+    window = SimpleNamespace(width=300, height=1000)
+    assert forest._validate_raster_window_size(window) == 300_000
+    with pytest.raises(HTTPException) as exc:
+        forest._validate_raster_window_size(window, total_pixels=250_001)
+    assert exc.value.status_code == 413
+

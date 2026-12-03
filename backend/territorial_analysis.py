@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import threading
 import time
 import urllib.parse
@@ -21,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from shapely.geometry import shape, mapping
 from shapely.ops import transform as transform_geometry
+from shapely.validation import explain_validity
 
 router = APIRouter(prefix="/api/territorial", tags=["Territorial datasets"])
 
@@ -47,24 +49,12 @@ class LotDatasetRequest(BaseModel):
 
 
 def _polygon(geometry: dict[str, Any]):
+    from backend.geometry_validation import validate_aoi
+
     try:
-        geom = shape(geometry)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"GeoJSON inválido: {exc}")
-    if geom.geom_type not in ("Polygon", "MultiPolygon"):
-        raise HTTPException(status_code=422, detail="El análisis requiere un polígono o multipolígono.")
-    if geom.is_empty:
-        raise HTTPException(status_code=400, detail="La geometría está vacía.")
-    if not geom.is_valid:
-        geom = geom.buffer(0)
-    if geom.is_empty or not geom.is_valid:
-        raise HTTPException(status_code=400, detail="La geometría no es topológicamente válida.")
-    minx, miny, maxx, maxy = geom.bounds
-    if minx < -180 or maxx > 180 or miny < -90 or maxy > 90:
-        raise HTTPException(status_code=400, detail="Las coordenadas deben estar en WGS84 (EPSG:4326).")
-    if geom.area <= 0:
-        raise HTTPException(status_code=400, detail="El polígono no tiene superficie.")
-    return geom
+        return validate_aoi(geometry, allowed_types=("Polygon", "MultiPolygon"))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 def _read_excel_catalog():
@@ -124,6 +114,32 @@ def _gaez_catalog():
         records = _read_excel_catalog()
         GAEZ_CACHE.update({"catalog": records, "expires": now + 3600})
         return records
+
+
+def _gaez_raster_url(record: dict[str, Any]) -> str:
+    """Build a public GAEZ URL from validated catalog path segments only."""
+    mapset = str(record.get("MAPSET_CODE") or "").strip()
+    filename = str(record.get("FILE_NAME") or "").strip()
+    if not filename.lower().endswith(".tif"):
+        filename += ".tif"
+    segment_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
+    if (
+        not segment_pattern.fullmatch(mapset)
+        or not segment_pattern.fullmatch(filename)
+        or mapset in {".", ".."}
+        or filename in {".", ".."}
+        or ".." in mapset
+        or ".." in filename
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="El catálogo FAO devolvió un identificador de archivo GAEZ no válido.",
+        )
+    return (
+        f"{GAEZ_BASE_URL}/"
+        f"{urllib.parse.quote(mapset, safe='')}/"
+        f"{urllib.parse.quote(filename, safe='')}"
+    )
 
 
 def _option_values(records, field):
@@ -187,10 +203,7 @@ def gaez_analyze(req: LotDatasetRequest):
     if len(matches) > 1:
         raise HTTPException(status_code=409, detail=f"La selección coincide con {len(matches)} archivos. Ajustá período, clima, SSP o nivel de insumo.")
     record = matches[0]
-    filename = record["FILE_NAME"]
-    if not filename.lower().endswith(".tif"):
-        filename += ".tif"
-    url = f"{GAEZ_BASE_URL}/{urllib.parse.quote(record['MAPSET_CODE'])}/{urllib.parse.quote(filename)}"
+    url = _gaez_raster_url(record)
     try:
         import numpy as np
         import rasterio
@@ -202,6 +215,16 @@ def gaez_analyze(req: LotDatasetRequest):
                 if dataset.crs is None:
                     raise ValueError("El ráster no declara sistema de coordenadas.")
                 projected = transform_geom("EPSG:4326", dataset.crs, mapping(geom), precision=8)
+                from rasterio.features import geometry_window
+                window = geometry_window(dataset, [projected])
+                window_pixels = int(window.width) * int(window.height)
+                if window_pixels <= 0:
+                    raise ValueError("La ventana GAEZ no contiene píxeles.")
+                if window_pixels > 2_000_000:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"El AOI requiere {window_pixels:,} píxeles GAEZ; el límite por consulta es 2.000.000.",
+                    )
                 data, out_transform = raster_mask(dataset, [projected], crop=True, filled=False, all_touched=True)
                 band = data[0]
                 if band.size > 2_000_000:
@@ -280,6 +303,8 @@ def gaez_analyze(req: LotDatasetRequest):
 
                 raw = np.ma.asarray(band, dtype=np.float32).filled(np.nan)
                 valid_mask = (~np.ma.getmaskarray(band)) & np.isfinite(raw)
+                if dataset.nodata is not None:
+                    valid_mask &= raw != dataset.nodata
                 low, high = np.percentile(values, [2, 98])
                 if not np.isfinite(low) or not np.isfinite(high) or high <= low:
                     low, high = float(np.min(values)), float(np.max(values))

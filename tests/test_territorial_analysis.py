@@ -94,9 +94,12 @@ def test_gaez_analysis_returns_a_map_overlay_for_the_selected_lot(monkeypatch):
     import numpy as np
     import rasterio
     import rasterio.mask
+    from rasterio import features
+    from rasterio.windows import Window
     from affine import Affine
     from rasterio.crs import CRS
 
+    monkeypatch.setattr(features, "geometry_window", lambda *_args, **_kwargs: Window(0, 0, 2, 2))
     record = {
         "MAPSET_CODE": "RES05-SIX", "PERIOD": "HP0120",
         "CLIMATE_DATA_SOURCE": "AGERA5", "SSP": "HIST",
@@ -107,7 +110,7 @@ def test_gaez_analysis_returns_a_map_overlay_for_the_selected_lot(monkeypatch):
     class FakeDataset:
         crs = CRS.from_epsg(4326)
         res = (0.01, 0.01)
-        nodata = -9999
+        nodata = 255
 
         def __enter__(self):
             return self
@@ -119,10 +122,12 @@ def test_gaez_analysis_returns_a_map_overlay_for_the_selected_lot(monkeypatch):
     # GeoTIFF source is UInt8 with masked pixels. Filling NaN before casting
     # raises: "Cannot convert fill_value nan to dtype uint8".
     raster = np.ma.array(
-        [[1, 2], [3, 4]],
+        [[1, 255], [3, 4]],
         mask=[[False, False], [False, True]],
         dtype=np.uint8,
     )
+    # The dataset also declares a finite NoData sentinel; preview masking must
+    # honor it even if the source mask does not mark that cell.
     transform = Affine(0.01, 0, -60.0, 0, -0.01, -29.9)
     mask_options = {}
     def fake_mask(*_args, **kwargs):
@@ -150,15 +155,24 @@ def test_gaez_analysis_returns_a_map_overlay_for_the_selected_lot(monkeypatch):
     assert payload["license"].startswith("CC-BY-4.0")
     assert mask_options["all_touched"] is True
     assert "5 minutos de arco" in payload["spatial_resolution"]
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    preview_bytes = base64.b64decode(payload["map_overlay"]["image_data_url"].split(",", 1)[1])
+    preview = Image.open(BytesIO(preview_bytes)).convert("RGBA")
+    assert preview.getpixel((1, 0))[3] == 0
 
 
 def test_gaez_nodata_is_not_reported_as_zero_suitability(monkeypatch):
     import numpy as np
     import rasterio
     import rasterio.mask
+    from rasterio import features
+    from rasterio.windows import Window
     from affine import Affine
     from rasterio.crs import CRS
 
+    monkeypatch.setattr(features, "geometry_window", lambda *_args, **_kwargs: Window(0, 0, 1, 1))
     record = {
         "MAPSET_CODE": "RES05-SIX", "PERIOD": "FP2140",
         "CLIMATE_DATA_SOURCE": "ENSEMBLE", "SSP": "SSP126",
@@ -203,3 +217,44 @@ def test_gaez_nodata_is_not_reported_as_zero_suitability(monkeypatch):
     assert detail["code"] == "GAEZ_NO_VALID_PIXELS"
     assert "no significa aptitud cero" in detail["message"]
     assert detail["alternatives"][0]["period"] == "HP0120"
+
+def test_gaez_rejects_self_intersecting_geometry_without_silent_repair():
+    invalid_bowtie = {
+        "type": "Polygon",
+        "coordinates": [[
+            [-60.0, -30.0], [-59.98, -29.98], [-60.0, -29.98],
+            [-59.98, -30.0], [-60.0, -30.0]
+        ]]
+    }
+    response = client.post("/api/territorial/gaez/analyze", json={
+        "geometry": invalid_bowtie,
+        "mapset_code": "RES05-SIX",
+        "crop": "MZE",
+        "period": "HP0120",
+        "climate_data_source": "AgERA5",
+        "ssp": "HIST",
+        "input_level": "LRLM",
+    })
+    assert response.status_code == 422
+    assert "no se modificó automáticamente" in response.json()["detail"]
+
+def test_gaez_raster_urls_only_use_validated_catalog_path_segments():
+    import pytest
+    from fastapi import HTTPException
+
+    valid = territorial._gaez_raster_url({
+        "MAPSET_CODE": "RES05-SIX",
+        "FILE_NAME": "maize",
+    })
+    assert valid == territorial.GAEZ_BASE_URL + "/RES05-SIX/maize.tif"
+
+    for record in (
+        {"MAPSET_CODE": "../private", "FILE_NAME": "maize"},
+        {"MAPSET_CODE": "RES05-SIX", "FILE_NAME": "../../private.tif"},
+        {"MAPSET_CODE": "RES05/SIX", "FILE_NAME": "maize"},
+        {"MAPSET_CODE": "RES05-SIX", "FILE_NAME": "folder/maize"},
+    ):
+        with pytest.raises(HTTPException) as exc:
+            territorial._gaez_raster_url(record)
+        assert exc.value.status_code == 502
+

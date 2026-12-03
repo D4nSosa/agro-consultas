@@ -1,7 +1,7 @@
 import pytest
 import math
 from fastapi.testclient import TestClient
-from backend.main import app, calculate_shapely_area
+from backend.main import app, calculate_shapely_area, validate_geometry_shape
 from shapely.geometry import Polygon, shape
 
 client = TestClient(app)
@@ -275,6 +275,9 @@ def test_scaled_ndvi_uses_reflectance_scale_and_offset():
     # Landsat C2 L2 example: scale 0.0000275 and offset -0.2.
     landsat = calculate_scaled_ndvi(10000, 20000, 0.0000275, -0.2, 0.0000275, -0.2)
     assert landsat == pytest.approx(0.6470588235)
+    # Calibrated negative reflectance is not a physically valid NDVI input.
+    assert calculate_scaled_ndvi(1000, 10000, 0.0000275, -0.2, 0.0000275, -0.2) is None
+    assert calculate_scaled_ndvi(10000, 1000, 0.0000275, -0.2, 0.0000275, -0.2) is None
 
 
 def test_sentinel2_scl_rejects_cloud_shadow_snow_and_nodata():
@@ -300,9 +303,9 @@ def test_stac_search_uses_exact_geometry_and_preserves_band_radiometry(monkeypat
             "eo:cloud_cover": 0.01
         },
         "assets": {
-            "red": {"href": "https://example.test/red.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1, "spatial_resolution": 10}]},
-            "nir": {"href": "https://example.test/nir.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1, "spatial_resolution": 10}]},
-            "scl": {"href": "https://example.test/scl.tif"}
+            "red": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/red.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1, "spatial_resolution": 10}]},
+            "nir": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/nir.tif", "raster:bands": [{"scale": 0.0001, "offset": -0.1, "spatial_resolution": 10}]},
+            "scl": {"href": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/scl.tif"}
         }
     }
 
@@ -524,11 +527,11 @@ def test_planetary_computer_landsat_assets_are_signed_with_cached_public_sas_tok
     second = forest_backend._sign_planetary_computer_asset(
         "https://landsateuwest.blob.core.windows.net/landsat-c2/level-2/test/SR_B5.TIF"
     )
-    untouched = forest_backend._sign_planetary_computer_asset("https://example.test/other.tif")
+    with pytest.raises(ValueError, match="fuera del contenedor público autorizado"):
+        forest_backend._sign_planetary_computer_asset("https://example.test/other.tif")
 
     assert first.endswith("?se=2030-01-01T00%3A00%3A00Z&sp=rl&sig=test")
     assert second.endswith("?se=2030-01-01T00%3A00%3A00Z&sp=rl&sig=test")
-    assert untouched == "https://example.test/other.tif"
     assert len(calls) == 1
     assert "api/sas/v1/token/landsateuwest/landsat-c2" in calls[0]
 
@@ -623,3 +626,299 @@ def test_change_detection_does_not_claim_pixel_alignment_when_grid_metadata_is_m
     assert result["status"] == "REAL"
     assert result["spatialComparisonAvailable"] is False
     assert result["breakdown"]["decrease"]["percent"] == "N/D"
+
+
+
+def test_forest_geometry_validation_rejects_self_intersection_without_repair():
+    from fastapi import HTTPException
+
+    bowtie = {
+        "type": "Polygon",
+        "coordinates": [[
+            [-54.68, -26.85], [-54.62, -26.90],
+            [-54.68, -26.90], [-54.62, -26.85],
+            [-54.68, -26.85],
+        ]],
+    }
+    with pytest.raises(HTTPException) as exc:
+        validate_geometry_shape(bowtie)
+    assert exc.value.status_code == 422
+    assert "no se modificó automáticamente" in exc.value.detail
+
+
+def test_forest_geometry_validation_rejects_unsupported_geometry_type():
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        validate_geometry_shape({"type": "LineString", "coordinates": [[0, 0], [1, 1]]})
+    assert exc.value.status_code == 422
+
+
+
+def test_change_detection_limits_hectares_to_valid_paired_pixel_coverage(monkeypatch):
+    import backend.main as forest_backend
+
+    matrices = {
+        "2025-01-01": [[0.1, 0.2], [0.3, None]],
+        "2025-12-31": [[0.3, 0.2], [0.1, None]],
+    }
+
+    def fake_calculate_ndvi(req):
+        return {
+            "status": "REAL",
+            "date": req.date,
+            "collection": "sentinel-2-l2a",
+            "sensor": "sentinel-2",
+            "stats": {
+                "mean": 0.5,
+                "ndviMatrix": matrices[req.date],
+                "crs": "EPSG:32621",
+                "transform": [10, 0, 500000, 0, -10, 7000000],
+                "roiPixelCount": 4,
+                "aoiCoveragePercent": 100.0,
+                "sampleCount": 3,
+            },
+        }
+
+    monkeypatch.setattr(forest_backend, "calculate_ndvi", fake_calculate_ndvi)
+    result = forest_backend.calculate_change_detection(
+        forest_backend.ChangeDetectionRequest(
+            geometry=SAMPLE_POLYGON_GEOMETRY,
+            dateA="2025-01-01",
+            dateB="2025-12-31",
+            collection="sentinel-2-l2a",
+        )
+    )
+
+    assert result["spatialComparisonAvailable"] is True
+    assert result["validPairPixels"] == 3
+    assert result["roiPixelCount"] == 4
+    assert result["validPairCoveragePercent"] == 75.0
+    assert result["sceneCoveragePercent"] == 100.0
+    assert result["pixelChangeThreshold"] == 0.15
+    assert result["pixelChangeThresholdStatus"] == "UMBRAL_OPERATIVO_NO_VALIDADO"
+    assert "SIGNIFICATIVA" not in result["classification"]
+    assert result["observedAreaHa"] < result["totalAreaHa"]
+    assert result["unobservedAreaHa"] > 0
+    class_area = sum(
+        result["breakdown"][key]["hectares"]
+        for key in ("decrease", "stable", "increase")
+    )
+    assert class_area == result["observedAreaHa"]
+
+
+
+def test_stac_endpoint_rejects_invalid_dates_and_cloud_cover():
+    invalid_payloads = [
+        {"startDate": "2025-13-01", "endDate": "2025-12-31"},
+        {"startDate": "2025-12-31", "endDate": "2025-01-01"},
+        {"startDate": "2025-01-01", "endDate": "2025-12-31", "maxCloudCover": 101},
+        {"startDate": "2025-01-01", "endDate": "2025-12-31", "maxCloudCover": -1},
+    ]
+    for extra in invalid_payloads:
+        response = client.post(
+            "/api/forest/stac",
+            json={"geometry": SAMPLE_POLYGON_GEOMETRY, **extra},
+        )
+        assert response.status_code == 422
+
+
+
+def test_area_calculation_does_not_silently_fallback_to_approximation(monkeypatch):
+    import pyproj
+
+    def unavailable_geod(*_args, **_kwargs):
+        raise RuntimeError("simulated geodesic failure")
+
+    monkeypatch.setattr(pyproj, "Geod", unavailable_geod)
+    with pytest.raises(ValueError, match="área geodésica WGS84"):
+        calculate_shapely_area(shape(SAMPLE_POLYGON_GEOMETRY))
+
+
+
+def test_scene_footprint_coverage_is_calculated_against_requested_aoi():
+    from backend.main import _scene_aoi_coverage_percent
+
+    same = _scene_aoi_coverage_percent(
+        shape(SAMPLE_POLYGON_GEOMETRY), SAMPLE_POLYGON_GEOMETRY
+    )
+    half_scene = {
+        "type": "Polygon",
+        "coordinates": [[
+            [-54.68, -26.85], [-54.65, -26.85], [-54.65, -26.90],
+            [-54.68, -26.90], [-54.68, -26.85],
+        ]],
+    }
+    partial = _scene_aoi_coverage_percent(
+        shape(SAMPLE_POLYGON_GEOMETRY), half_scene
+    )
+    assert same == 100.0
+    assert 49.0 <= partial <= 51.0
+
+
+
+def test_ndvi_exact_product_id_uses_only_its_requested_acquisition_date(monkeypatch):
+    import backend.main as forest_backend
+
+    captured = {}
+    product = {
+        "id": "sentinel2-exact-date",
+        "date": "2025-12-31",
+        "collection": "sentinel-2-l2a",
+        "geometry": SAMPLE_POLYGON_GEOMETRY,
+        "assets": {
+            "red": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/red.tif",
+            "nir": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/nir.tif",
+            "scl": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/test/scl.tif",
+            "redScale": 0.0001,
+            "redOffset": 0.0,
+            "nirScale": 0.0001,
+            "nirOffset": 0.0,
+        },
+    }
+
+    def fake_search(request):
+        captured["start"] = request.startDate
+        captured["end"] = request.endDate
+        return {"success": True, "products": [product], "productsCount": 1}
+
+    monkeypatch.setattr(forest_backend, "search_stac_catalog", fake_search)
+    monkeypatch.setattr(
+        forest_backend,
+        "process_cog_raster_ndvi_cropped",
+        lambda *_args, **_kwargs: ({
+            "mean": 0.5,
+            "qualityMaskApplied": True,
+            "qualityMaskType": "Sentinel-2 SCL",
+            "sampleCount": 1,
+            "isPoint": False,
+        }, None),
+    )
+
+    result = forest_backend.calculate_ndvi(
+        forest_backend.NDVIAnalysisRequest(
+            geometry=SAMPLE_POLYGON_GEOMETRY,
+            date="2025-12-31",
+            collection="sentinel-2-l2a",
+            productId="sentinel2-exact-date",
+        )
+    )
+
+    assert result["status"] == "REAL"
+    assert result["classification"] == "NDVI_MEDIO_OBSERVADO"
+    assert "no se asigna una clase de vigor" in result["description"]
+    assert result["stats"]["aoiAreaHa"] > 0
+    assert result["stats"]["aoiAreaMethod"] == "Geod WGS84"
+    assert result["stats"]["aoiCoveragePercent"] == 100.0
+    assert captured == {"start": "2025-12-31", "end": "2025-12-31"}
+
+
+
+def test_change_detection_rejects_same_acquisition_date(monkeypatch):
+    import backend.main as forest_backend
+
+    def fake_calculate_ndvi(req):
+        return {
+            "status": "REAL",
+            "date": "2025-01-10",
+            "collection": req.collection,
+            "sensor": "sentinel-2" if req.collection == "sentinel-2-l2a" else "landsat-9",
+            "stats": {"mean": 0.5},
+        }
+
+    monkeypatch.setattr(forest_backend, "calculate_ndvi", fake_calculate_ndvi)
+    result = forest_backend.calculate_change_detection(
+        forest_backend.ChangeDetectionRequest(
+            geometry=SAMPLE_POLYGON_GEOMETRY,
+            dateA="2025-01-15",
+            dateB="2025-01-30",
+        )
+    )
+    assert result["status"] == "UNAVAILABLE"
+    assert any(item["status"] == "NON_TEMPORAL_PAIR" for item in result["attempts"])
+
+
+def test_change_detection_rejects_reversed_or_equal_requested_dates():
+    from fastapi import HTTPException
+    import backend.main as forest_backend
+
+    for date_a, date_b in (("2025-02-01", "2025-01-01"), ("2025-01-01", "2025-01-01")):
+        with pytest.raises(HTTPException) as exc:
+            forest_backend.calculate_change_detection(
+                forest_backend.ChangeDetectionRequest(
+                    geometry=SAMPLE_POLYGON_GEOMETRY,
+                    dateA=date_a,
+                    dateB=date_b,
+                )
+            )
+        assert exc.value.status_code == 422
+
+
+
+def test_landsat_asset_signing_rejects_non_allowlisted_hosts_and_schemes():
+    import backend.main as forest_backend
+
+    for href in (
+        "http://landsateuwest.blob.core.windows.net/landsat-c2/test.tif",
+        "https://example.test/landsat-c2/test.tif",
+        "https://landsateuwest.blob.core.windows.net/other/test.tif",
+        "file:///tmp/test.tif",
+    ):
+        with pytest.raises(ValueError, match="asset Landsat está fuera"):
+            forest_backend._sign_planetary_computer_asset(href)
+
+
+
+@pytest.mark.parametrize("href", [
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/19/T/BG/2024/1/scene/B04.tif",
+    "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/19/T/BG/2024/1/scene/B04.tif",
+])
+def test_sentinel2_asset_allowlist_accepts_official_cog_buckets(href):
+    import backend.main as forest_backend
+
+    assert forest_backend._validate_earth_search_sentinel2_asset(href) == href
+
+
+@pytest.mark.parametrize("href", [
+    "http://sentinel-cogs.s3.us-west-2.amazonaws.com/scene/B04.tif",
+    "https://example.com/scene/B04.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com.evil.test/scene/B04.tif",
+    "https://user@sentinel-cogs.s3.us-west-2.amazonaws.com/scene/B04.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com:8443/scene/B04.tif",
+    "https://sentinel-cogs.s3.us-west-2.amazonaws.com/scene/B04.jp2",
+    "s3://sentinel-cogs/scene/B04.tif",
+])
+def test_sentinel2_asset_allowlist_rejects_untrusted_or_non_cog_urls(href):
+    import backend.main as forest_backend
+
+    with pytest.raises(ValueError):
+        forest_backend._validate_earth_search_sentinel2_asset(href)
+
+def test_spectral_raster_window_limit_rejects_oversized_reads(monkeypatch):
+    import pytest
+    from rasterio import features
+    from rasterio.windows import Window
+    from backend.main import _validate_spectral_window
+
+    monkeypatch.setattr(
+        features, "geometry_window",
+        lambda _dataset, _shapes: Window(0, 0, 2001, 1000),
+    )
+    with pytest.raises(ValueError, match="2,001,000"):
+        _validate_spectral_window(object(), {}, "RED")
+
+
+
+def test_spectral_validity_mask_rejects_non_positive_calibrated_reflectance():
+    import numpy as np
+    from backend.main import _common_valid_reflectance_mask
+
+    base_mask = np.array([[False, False, False, False]])
+    quality_clear = np.array([[True, True, True, False]])
+    arrays = {
+        "red": np.array([[0.2, -0.01, 0.0, 0.3]], dtype=np.float32),
+        "nir": np.array([[0.5, 0.4, 0.6, 0.7]], dtype=np.float32),
+    }
+    valid = _common_valid_reflectance_mask(base_mask, quality_clear, arrays)
+    assert valid.tolist() == [[True, False, False, False]]
+

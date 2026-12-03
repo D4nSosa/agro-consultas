@@ -86,23 +86,12 @@ class DatasetAnalysisRequest(BaseModel):
 
 
 def _validated_geometry(value: dict[str, Any]):
-    if not isinstance(value, dict):
-        raise HTTPException(status_code=422, detail="El AOI debe ser una geometría GeoJSON.")
-    if value.get("type") == "Feature":
-        value = value.get("geometry")
-    if not isinstance(value, dict) or value.get("type") not in ("Point", "Polygon", "MultiPolygon"):
-        raise HTTPException(status_code=422, detail="El AOI debe ser Point, Polygon o MultiPolygon GeoJSON.")
+    from backend.geometry_validation import validate_aoi
+
     try:
-        geom = shape(value)
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"GeoJSON inválido: {str(exc)[:120]}")
-    if geom.is_empty or not geom.is_valid:
-        reason = explain_validity(geom) if not geom.is_empty else "geometría vacía"
-        raise HTTPException(status_code=422, detail=f"Geometría inválida: {reason}")
-    west, south, east, north = geom.bounds
-    if not all(-180 <= x <= 180 for x in (west, east)) or not all(-90 <= y <= 90 for y in (south, north)):
-        raise HTTPException(status_code=422, detail="Las coordenadas deben estar en WGS84 (longitud/latitud).")
-    return geom
+        return validate_aoi(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 def _cache_key(geometry: dict, start: dt.date, end: dt.date, collections: list[str], limit: int) -> str:
@@ -134,6 +123,18 @@ def _cache_put(key: str, payload: dict):
         _CACHE[key] = {"payload": payload, "created": now, "expires": now + CACHE_TTL_SECONDS}
 
 
+class _RejectSTACRedirects(urllib.request.HTTPRedirectHandler):
+    """Do not let a trusted STAC endpoint redirect server-side requests elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_stac_request(request, timeout: float):
+    opener = urllib.request.build_opener(_RejectSTACRedirects)
+    return opener.open(request, timeout=timeout)
+
+
 def _read_stac_page(provider: dict, body: dict, timeout: float = 25) -> dict:
     request = urllib.request.Request(
         provider["endpoint"],
@@ -145,7 +146,7 @@ def _read_stac_page(provider: dict, body: dict, timeout: float = 25) -> dict:
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _open_stac_request(request, timeout=timeout) as response:
         raw = response.read(8_000_001)
     if len(raw) > 8_000_000:
         raise ValueError("El catálogo devolvió más de 8 MB en una página.")
@@ -178,7 +179,7 @@ def _read_stac_next_page(provider: dict, link: dict, timeout: float = 25) -> dic
     if data is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(target, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _open_stac_request(request, timeout=timeout) as response:
         raw = response.read(8_000_001)
     if len(raw) > 8_000_000:
         raise ValueError("El catálogo devolvió más de 8 MB en una página.")
@@ -529,6 +530,20 @@ def _run_comparison_processor(processor: str, geometry: dict, request: LotCompar
 
 
 
+MAX_DEM_SOURCE_PIXELS = 60_000_000
+
+
+def _validate_dem_source_pixel_budget(datasets) -> int:
+    """Bound total source tile footprint before rasterio.merge materializes a mosaic."""
+    total_pixels = sum(int(dataset.width) * int(dataset.height) for dataset in datasets)
+    if total_pixels > MAX_DEM_SOURCE_PIXELS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Las teselas DEM requieren {total_pixels:,} píxeles de origen; el límite por consulta es {MAX_DEM_SOURCE_PIXELS:,}. Reducí o dividí el AOI.",
+        )
+    return total_pixels
+
+
 DEM_PROVIDER = {
     "provider": "AWS Earth Search",
     "endpoint": "https://earth-search.aws.element84.com/v1/search",
@@ -550,6 +565,28 @@ def _copernicus_dem_asset_url(href: str) -> str:
     raise ValueError("El catálogo DEM devolvió un asset fuera del bucket público autorizado.")
 
 
+def _terrain_projected_crs(lon: float, lat: float) -> str:
+    """Choose a valid metric CRS for UTM and polar AOIs."""
+    if lat >= 84:
+        return "EPSG:3413"
+    if lat <= -80:
+        return "EPSG:3031"
+    zone = min(60, max(1, int((lon + 180) // 6) + 1))
+    base_epsg = 32600 if lat >= 0 else 32700
+    return f"EPSG:{base_epsg + zone}"
+
+
+def _slope_aspect_from_elevation(elevation, resolution_m: float):
+    """Derive slope and downhill aspect using raster row/column axis directions."""
+    import numpy as np
+
+    # Raster rows increase south (negative northing); columns increase east.
+    dz_dy, dz_dx = np.gradient(elevation, -resolution_m, resolution_m)
+    slope = np.degrees(np.arctan(np.sqrt(dz_dx ** 2 + dz_dy ** 2)))
+    aspect = np.mod(np.degrees(np.arctan2(-dz_dx, -dz_dy)), 360.0)
+    return slope, aspect
+
+
 def _terrain_preview_data_uri(values, valid_mask, palette):
     """Render a compact transparent PNG preview; values remain available as numeric statistics."""
     import base64
@@ -563,7 +600,8 @@ def _terrain_preview_data_uri(values, valid_mask, palette):
     low, high = np.nanpercentile(values[valid], [2, 98])
     if high <= low:
         high = low + 1.0
-    scaled = np.clip((values - low) / (high - low), 0.0, 1.0)
+    scaled = np.zeros(values.shape, dtype="float32")
+    scaled[valid] = np.clip((values[valid] - low) / (high - low), 0.0, 1.0)
     stops = np.linspace(0.0, 1.0, len(palette))
     rgba = np.zeros((*values.shape, 4), dtype="uint8")
     for channel in range(3):
@@ -639,6 +677,7 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                     "source": "Copernicus DEM GLO-30",
                     "message": "Las teselas encontradas no publican un asset de elevación accesible."
                 }
+            source_pixel_count = _validate_dem_source_pixel_budget(datasets)
             source_crs = datasets[0].crs
             mosaic, src_transform = merge(
                 datasets,
@@ -653,9 +692,7 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                     "message": "Las teselas no contienen píxeles dentro del polígono."
                 }
             lon, lat = geom.centroid.x, geom.centroid.y
-            zone = int((lon + 180) // 6) + 1
-            epsg = (32600 if lat >= 0 else 32700) + zone
-            target_crs = f"EPSG:{epsg}"
+            target_crs = _terrain_projected_crs(lon, lat)
             from pyproj import Transformer
             from shapely.ops import transform as transform_shape
             transformer = Transformer.from_crs("EPSG:4326", target_crs, always_xy=True)
@@ -697,13 +734,9 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                     "source": "Copernicus DEM GLO-30",
                     "message": "El polígono no contiene suficientes píxeles de 30 m para derivar pendiente y orientación."
                 }
-            dz_dy, dz_dx = np.gradient(elevation, resolution_m, -resolution_m)
-            slope = np.degrees(np.arctan(np.sqrt(dz_dx ** 2 + dz_dy ** 2)))
+            slope, aspect = _slope_aspect_from_elevation(elevation, resolution_m)
             slope_valid = valid_elevation & np.isfinite(slope)
             slope_values = slope[slope_valid]
-            aspect = np.mod(
-                np.degrees(np.arctan2(-dz_dx, -dz_dy)), 360.0
-            )
             aspect_valid = slope_valid & (slope >= 0.5) & np.isfinite(aspect)
             aspect_values = aspect[aspect_valid]
             if aspect_values.size:
@@ -747,6 +780,23 @@ def analyze_terrain(request: TerrainAnalysisRequest):
             if aspect_values.size:
                 direction_indices = np.floor((aspect_values + 22.5) / 45.0).astype("int64") % 8
                 direction_counts = np.bincount(direction_indices, minlength=8)
+            tiles_expected = len(features)
+            tiles_read = len(datasets)
+            tiles_skipped = max(0, tiles_expected - tiles_read)
+            partial_coverage = bool(has_more or tiles_skipped)
+            terrain_limitations = [
+                "Copernicus GLO-30 es un modelo digital de superficie (DSM): las alturas incluyen vegetación y construcciones; no es un modelo de terreno desnudo.",
+                "La pendiente y orientación se derivan de una grilla de 30 m y no sirven para diseño de drenajes, caminos o movimiento de suelo de precisión.",
+                "La cobertura GLO-30 tiene algunas teselas no publicadas; si el catálogo no cubre el lote, el resultado se informa como no disponible.",
+            ]
+            if tiles_skipped:
+                terrain_limitations.append(
+                    "No todas las teselas devueltas por el catálogo se pudieron abrir; la cobertura del mosaico puede ser parcial."
+                )
+            if has_more:
+                terrain_limitations.append(
+                    "El catálogo indicó más teselas que el límite de paginación; el análisis no incluye todas las teselas disponibles."
+                )
             aspect_histogram = [
                 {
                     "direction": label,
@@ -798,15 +848,15 @@ def analyze_terrain(request: TerrainAnalysisRequest):
                     ),
                 },
                 "catalog": {
-                    "tiles_read": len(datasets),
+                    "tiles_expected": tiles_expected,
+                    "tiles_read": tiles_read,
+                    "source_pixel_count": source_pixel_count,
+                    "tiles_skipped": tiles_skipped,
                     "pages_read": pages,
                     "has_more_tiles": has_more,
+                    "partial_coverage": partial_coverage,
                 },
-                "limitations": [
-                    "Copernicus GLO-30 es un modelo digital de superficie (DSM): las alturas incluyen vegetación y construcciones; no es un modelo de terreno desnudo.",
-                    "La pendiente y orientación se derivan de una grilla de 30 m y no sirven para diseño de drenajes, caminos o movimiento de suelo de precisión.",
-                    "La cobertura GLO-30 tiene algunas teselas no publicadas; si el catálogo no cubre el lote, el resultado se informa como no disponible.",
-                ],
+                "limitations": terrain_limitations,
             }
         finally:
             for dataset in datasets:
@@ -946,6 +996,7 @@ def compare_lots(request: LotComparisonRequest):
         "processors": processors,
         "limitations": [
             "Los valores solo se comparan cuando el mismo procesador devuelve la misma ruta métrica para todos los lotes.",
+            "Las métricas expresadas en hectáreas son superficies absolutas; no equivalen a porcentajes de cada lote y deben leerse junto con areaHa.",
             "Las resoluciones, períodos, unidades y metodologías pertenecen a cada fuente; no se mezclan métricas entre procesadores.",
             "La comparación describe las variables publicadas por las fuentes. No demuestra causalidad ni rendimiento cosechado.",
             "Para comparar productividad real se necesitan registros de producción y superficie cosechada por lote y campaña.",

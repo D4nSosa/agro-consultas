@@ -371,3 +371,64 @@ def test_engine_capabilities_report_photogrammetry_as_unconfigured_without_worke
     assert capability["requiresPersistentStorage"] is True
     assert capability["runsInsideVercelFunction"] is False
     assert capability["nodeOdmTokenConfigured"] is False
+
+
+
+def test_terrain_aspect_points_downhill_for_east_rising_plane():
+    import numpy as np
+    from backend.processing_engine import _slope_aspect_from_elevation
+
+    elevation = np.tile(np.arange(5, dtype=float) * 30.0, (5, 1))
+    slope, aspect = _slope_aspect_from_elevation(elevation, 30.0)
+
+    assert np.allclose(slope[1:-1, 1:-1], 45.0)
+    assert np.allclose(aspect[1:-1, 1:-1], 270.0)
+
+
+def test_terrain_aspect_points_downhill_for_north_rising_plane():
+    import numpy as np
+    from backend.processing_engine import _slope_aspect_from_elevation
+
+    elevation = np.tile((np.arange(5, dtype=float)[::-1] * 30.0)[:, None], (1, 5))
+    slope, aspect = _slope_aspect_from_elevation(elevation, 30.0)
+
+    assert np.allclose(slope[1:-1, 1:-1], 45.0)
+    assert np.allclose(aspect[1:-1, 1:-1], 180.0)
+
+def test_stac_redirect_handler_rejects_cross_origin_redirects():
+    from backend.processing_engine import _RejectSTACRedirects
+
+    handler = _RejectSTACRedirects()
+    redirected = handler.redirect_request(
+        None, None, 302, "Found", {}, "https://127.0.0.1/internal"
+    )
+    assert redirected is None
+
+def test_dem_source_pixel_budget_rejects_large_mosaics_before_merge():
+    from types import SimpleNamespace
+    import pytest
+    from fastapi import HTTPException
+    from backend.processing_engine import _validate_dem_source_pixel_budget
+
+    datasets = [SimpleNamespace(width=3600, height=3600) for _ in range(5)]
+    with pytest.raises(HTTPException) as exc:
+        _validate_dem_source_pixel_budget(datasets)
+    assert exc.value.status_code == 413
+
+
+def test_dem_source_pixel_budget_accepts_a_single_public_tile():
+    from types import SimpleNamespace
+    from backend.processing_engine import _validate_dem_source_pixel_budget
+
+    datasets = [SimpleNamespace(width=3600, height=3600)]
+    assert _validate_dem_source_pixel_budget(datasets) == 12_960_000
+
+def test_terrain_crs_handles_utm_zone_boundaries_and_polar_regions():
+    from backend.processing_engine import _terrain_projected_crs
+
+    assert _terrain_projected_crs(-180, 0) == "EPSG:32601"
+    assert _terrain_projected_crs(180, 0) == "EPSG:32660"
+    assert _terrain_projected_crs(-56, -28) == "EPSG:32721"
+    assert _terrain_projected_crs(20, 85) == "EPSG:3413"
+    assert _terrain_projected_crs(20, -81) == "EPSG:3031"
+

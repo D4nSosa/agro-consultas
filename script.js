@@ -52,6 +52,12 @@ let lastClimateReportCache = null;
 
 let climateHistoryCache = { key: null, promise: null, result: null };
 
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
 function persistAgroReportSection(section, payload, source = 'Agro module') {
   if (!currentAOIPolygon) return;
   try {
@@ -373,12 +379,12 @@ export async function inicializarSelectorCultivos() {
     html += '<optgroup label="Agrícolas, hortícolas y frutícolas">';
     agriculturalKeys.forEach(k => {
       const item = catalogo[k];
-      html += `<option value="${k}">${item.nombre}</option>`;
+      html += `<option value="${escapeHTML(k)}">${escapeHTML(item.nombre)}</option>`;
     });
     html += '</optgroup><optgroup label="Forestales">';
     forestryKeys.forEach(k => {
       const item = catalogo[k];
-      html += `<option value="${k}">${item.nombre}</option>`;
+      html += `<option value="${escapeHTML(k)}">${escapeHTML(item.nombre)}</option>`;
     });
     html += '</optgroup>';
 
@@ -438,7 +444,7 @@ export function ocultarIndicadorCarga() {
 export async function buscarYProcesarUbicacion(queryTexto) {
   if (!queryTexto || !queryTexto.trim()) return;
 
-  mostrarIndicadorCarga(`Procesando y cruzando datos de INTA, Open-Meteo, NASA POWER e IGN para "${queryTexto}"...`);
+  mostrarIndicadorCarga(`Procesando y cruzando datos de INTA, Open-Meteo, NASA POWER e IGN para "${escapeHTML(queryTexto)}"...`);
 
   try {
     const geoResult = await ejecutarEtapaConTimeout('Geocodificación', () => geocodeLocation(queryTexto));
@@ -501,7 +507,7 @@ export function colocarMarcador(lat, lng, titulo) {
   }
 
   if (titulo) {
-    currentMarker.bindPopup(`<b>${titulo}</b><br>Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`).openPopup();
+    currentMarker.bindPopup(`<b>${escapeHTML(titulo)}</b><br>Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`).openPopup();
   }
 }
 
@@ -592,10 +598,10 @@ export async function actualizarPanelTerritorialBasico(provincia, lat, lng, geoV
     detailsContainer.innerHTML = `
       <div class="info-item">
         <strong>📍 Contexto Territorial de Ubicación (PUNTO)</strong>
-        <span style="font-weight: 600; color: var(--verde-principal);">${provincia}</span>
+        <span style="font-weight: 600; color: var(--verde-principal);">${escapeHTML(provincia)}</span>
         <span style="font-size: 0.8rem; display: block; color: var(--texto-secundario); margin-top: 4px;">Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}</span>
         <span style="font-size: 0.8rem; display: block; color: var(--texto-secundario); margin-top: 2px;">Provincia asignada por referencia geográfica más cercana; no es una verificación por límites administrativos.</span>
-        ${subregion?.nombre ? `<span style="font-size: 0.8rem; display: block; color: var(--texto-secundario); margin-top: 3px;">Zona de referencia agroambiental más cercana: <strong>${subregion.nombre}</strong> (perfil regional, no límite cartográfico).</span>` : ""}
+        ${subregion?.nombre ? `<span style="font-size: 0.8rem; display: block; color: var(--texto-secundario); margin-top: 3px;">Zona de referencia agroambiental más cercana: <strong>${escapeHTML(subregion.nombre)}</strong> (perfil regional, no límite cartográfico).</span>` : ""}
       </div>
 
       <div style="background: rgba(2, 119, 189, 0.08); border: 1px solid rgba(2, 119, 189, 0.25); border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 0.8rem; line-height: 1.4; color: var(--texto-principal);">
@@ -605,26 +611,26 @@ export async function actualizarPanelTerritorialBasico(provincia, lat, lng, geoV
       <!-- Clima en Vivo -->
       <div class="info-section-title" style="margin: 12px 0 5px 0; font-weight: bold; border-bottom: 1px solid var(--borde-suave); padding-bottom: 3px; color: var(--verde-principal); font-size: 0.95rem; display: flex; justify-content: space-between; align-items: center;">
         <span>⚡ Clima en Vivo</span>
-        <span style="font-size: 0.75rem; color: var(--texto-secundario); font-weight: 600;">${climateBadgeText}</span>
+        <span style="font-size: 0.75rem; color: var(--texto-secundario); font-weight: 600;">${escapeHTML(climateBadgeText)}</span>
       </div>
       <div id="live-weather-info">
         <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 10px; margin-top: 5px;">
           <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px;">
             <span>🌡️ <strong>Temp. Actual:</strong></span>
-            <span>${climateReport.temperaturaActual}</span>
+            <span>${escapeHTML(climateReport.temperaturaActual)}</span>
           </div>
           <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px;">
             <span>💨 <strong>Viento:</strong></span>
-            <span>${climateReport.vientoActual}</span>
+            <span>${escapeHTML(climateReport.vientoActual)}</span>
           </div>
           <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 6px;">
             <span>🌤️ <strong>Condición:</strong></span>
-            <span>${climateReport.condicionActualTexto}</span>
+            <span>${escapeHTML(climateReport.condicionActualTexto)}</span>
           </div>
           ${climateReport.peligroIncendio ? `
           <div style="border-top: 1px dashed var(--borde-suave); padding-top: 6px; margin-top: 4px; font-size: 0.82rem;">
-            <strong>🔥 Indicador meteorológico interno (no FWI):</strong> ${climateReport.peligroIncendio.icono} <span class="compatibility-badge ${climateReport.peligroIncendio.clase}" style="font-size:0.75rem; padding: 2px 6px;">${climateReport.peligroIncendio.nivel}</span>
-            <div style="font-size: 0.75rem; color: var(--texto-secundario); margin-top: 2px;">${climateReport.peligroIncendio.descripcion}</div>
+            <strong>🔥 Indicador meteorológico interno (no FWI):</strong> ${escapeHTML(climateReport.peligroIncendio.icono)} <span class="compatibility-badge ${escapeHTML(climateReport.peligroIncendio.clase)}" style="font-size:0.75rem; padding: 2px 6px;">${escapeHTML(climateReport.peligroIncendio.nivel)}</span>
+            <div style="font-size: 0.75rem; color: var(--texto-secundario); margin-top: 2px;">${escapeHTML(climateReport.peligroIncendio.descripcion)}</div>
           </div>
           ` : ''}
         </div>
@@ -633,44 +639,44 @@ export async function actualizarPanelTerritorialBasico(provincia, lat, lng, geoV
       <!-- Suelo -->
       <div class="info-section-title" style="margin: 15px 0 5px 0; font-weight: bold; border-bottom: 1px solid var(--borde-suave); padding-bottom: 3px; color: var(--verde-principal); font-size: 0.95rem; display: flex; justify-content: space-between; align-items: center;">
         <span>🌱 Propiedades del Suelo</span>
-        <span style="font-size: 0.75rem; color: var(--texto-secundario); font-weight: 600;">${soilBadgeText}</span>
+        <span style="font-size: 0.75rem; color: var(--texto-secundario); font-weight: 600;">${escapeHTML(soilBadgeText)}</span>
       </div>
       ${soilReport.fuente && !/perfil agroambiental de referencia de agro consultas|sin fuente primaria asociada|fuente no disponible/i.test(soilReport.fuente) ? `
       <div class="info-item">
         <strong>Fuente:</strong>
-        <span style="font-size:0.8rem; color: var(--texto-secundario);">${soilReport.fuente}</span>
+        <span style="font-size:0.8rem; color: var(--texto-secundario);">${escapeHTML(soilReport.fuente)}</span>
       </div>` : ""}
       <div class="info-item">
         <strong>Producto edáfico:</strong>
-        <span>${soilReport.tipo}</span>
+        <span>${escapeHTML(soilReport.tipo)}</span>
       </div>
       <div class="info-item">
         <strong>pH modelado 0-30 cm (pixel 1 km):</strong>
-        <span>${soilPh030Text}</span>
+        <span>${escapeHTML(soilPh030Text)}</span>
       </div>
       <div class="info-item">
         <strong>pH modelado 30-100 cm (pixel 1 km):</strong>
-        <span>${soilPh30100Text}</span>
+        <span>${escapeHTML(soilPh30100Text)}</span>
       </div>
       <div class="info-item">
         <strong>Calidad del modelo pH 0-30 cm:</strong>
-        <span>${soilPhQuality}</span>
+        <span>${escapeHTML(soilPhQuality)}</span>
       </div>
       <div class="info-item">
         <strong>Suelos afectados por sales 0-30 cm:</strong>
-        <span>${soilSalinity030Text}</span>
+        <span>${escapeHTML(soilSalinity030Text)}</span>
       </div>
       <div class="info-item">
         <strong>Textura Predominante:</strong>
-        <span>${soilReport.textura}</span>
+        <span>${escapeHTML(soilReport.textura)}</span>
       </div>
       <div class="info-item">
         <strong>Drenaje / Escurrimiento:</strong>
-        <span>${soilReport.drenaje}</span>
+        <span>${escapeHTML(soilReport.drenaje)}</span>
       </div>
       <div class="info-item">
         <strong>Limitantes Edáficas:</strong>
-        <span>${soilReport.limitantes}</span>
+        <span>${escapeHTML(soilReport.limitantes)}</span>
       </div>
       ${soilReport.fechaConsulta ? `<div class="info-item"><strong>Consulta:</strong><span>${new Date(soilReport.fechaConsulta).toLocaleString('es-AR')}</span></div>` : ''}
       <div style="font-size:0.76rem;color:var(--texto-secundario);margin-top:4px;">
@@ -683,11 +689,11 @@ export async function actualizarPanelTerritorialBasico(provincia, lat, lng, geoV
       </div>
       <div class="info-item">
         <strong>Precipitaciones Medias:</strong>
-        <span>${climateReport.precipitacionesAnuales}</span>
+        <span>${escapeHTML(climateReport.precipitacionesAnuales)}</span>
       </div>
       <div class="info-item">
         <strong>Temperatura Media:</strong>
-        <span>${climateReport.temperaturaMedia}</span>
+        <span>${escapeHTML(climateReport.temperaturaMedia)}</span>
       </div>
     `;
   } catch (err) {
@@ -786,7 +792,7 @@ export async function renderHistoriaClimaticaUI(lat, lng, ubicacionNombre, cache
     container.innerHTML = `
       <div style="background: var(--gris-card); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 15px;">
         <h4 style="margin: 0 0 6px 0; color: var(--texto-principal);">Serie histórica de NASA POWER</h4>
-        <p style="margin: 0; font-size: 0.85rem; color: var(--texto-secundario);">La consulta de la serie histórica para estas coordenadas no pudo completarse. ${detail || 'Reintentá la consulta más tarde.'}</p>
+        <p style="margin: 0; font-size: 0.85rem; color: var(--texto-secundario);">La consulta de la serie histórica para estas coordenadas no pudo completarse. ${escapeHTML(detail || 'Reintentá la consulta más tarde.')}</p>
       </div>
     `;
     return;
@@ -806,25 +812,25 @@ export async function renderHistoriaClimaticaUI(lat, lng, ubicacionNombre, cache
     <p style="font-size:.78rem;color:var(--texto-secundario);margin:0 0 12px">NASA POWER entrega datos en grilla derivados de reanálisis/modelado espacial. No son mediciones directas de una estación meteorológica ni del lote.</p>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 15px;">
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
-          <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">🌧️ Precipitación acumulada · ${periodLabel}</div>
-        <div style="font-size: 1.3rem; font-weight: 800; color: var(--verde-principal); margin: 4px 0;">${d.periodMetrics.precipitacionAcumuladaMm} mm</div>
-          <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${d.historicalAverages.precipitacionMediaAnualMm} mm/año</div>
-        <span class="compatibility-badge ${precDiffBadge}" style="display: inline-block; margin-top: 6px; font-size: 0.75rem;">${d.comparison.clasificacionPrecipitacion}</span>
+          <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">🌧️ Precipitación acumulada · ${escapeHTML(periodLabel)}</div>
+        <div style="font-size: 1.3rem; font-weight: 800; color: var(--verde-principal); margin: 4px 0;">${escapeHTML(d.periodMetrics.precipitacionAcumuladaMm)} mm</div>
+          <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${escapeHTML(d.historicalAverages.precipitacionMediaAnualMm)} mm/año</div>
+        <span class="compatibility-badge ${precDiffBadge}" style="display: inline-block; margin-top: 6px; font-size: 0.75rem;">${escapeHTML(d.comparison.clasificacionPrecipitacion)}</span>
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
-          <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">🌡️ Temperatura media · ${periodLabel}</div>
-        <div style="font-size: 1.3rem; font-weight: 800; color: #e67e22; margin: 4px 0;">${d.periodMetrics.temperaturaMediaC}°C</div>
-          <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${d.historicalAverages.temperaturaMediaHistoricaC}°C</div>
-        <span class="compatibility-badge ${tempDiffBadge}" style="display: inline-block; margin-top: 6px; font-size: 0.75rem;">${d.comparison.clasificacionTemperatura}</span>
+          <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">🌡️ Temperatura media · ${escapeHTML(periodLabel)}</div>
+        <div style="font-size: 1.3rem; font-weight: 800; color: #e67e22; margin: 4px 0;">${escapeHTML(d.periodMetrics.temperaturaMediaC)}°C</div>
+          <div style="font-size: 0.8rem; color: var(--texto-principal);">Línea Base Histórica (2001–2020): ${escapeHTML(d.historicalAverages.temperaturaMediaHistoricaC)}°C</div>
+        <span class="compatibility-badge ${tempDiffBadge}" style="display: inline-block; margin-top: 6px; font-size: 0.75rem;">${escapeHTML(d.comparison.clasificacionTemperatura)}</span>
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
         <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">📊 Extremos y Variables Agroclimáticas</div>
         <div style="font-size: 0.82rem; margin-top: 6px; line-height: 1.5; color: var(--texto-principal);">
-          <div>🔥 <strong>Temp. Máxima Absoluta:</strong> ${d.periodMetrics.temperaturaMaximaAbsolutaC}°C</div>
-          <div>❄️ <strong>Temp. Mínima Absoluta:</strong> ${d.periodMetrics.temperaturaMinimaAbsolutaC}°C</div>
-          <div>💧 <strong>Humedad Relativa:</strong> ${d.periodMetrics.humedadRelativaMediaPct}%</div>
+          <div>🔥 <strong>Temp. Máxima Absoluta:</strong> ${escapeHTML(d.periodMetrics.temperaturaMaximaAbsolutaC)}°C</div>
+          <div>❄️ <strong>Temp. Mínima Absoluta:</strong> ${escapeHTML(d.periodMetrics.temperaturaMinimaAbsolutaC)}°C</div>
+          <div>💧 <strong>Humedad Relativa:</strong> ${escapeHTML(d.periodMetrics.humedadRelativaMediaPct)}%</div>
         </div>
       </div>
     </div>
@@ -923,32 +929,32 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
         <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">📡 VV — σ⁰ medio calibrado</div>
         <div style="font-size: 1.3rem; font-weight: 800; color: #2980b9; margin: 4px 0;">${vvText} dB</div>
-        <div style="font-size: 0.8rem; color: var(--texto-secundario);">Lineal: ${vvLinear} · Muestras válidas: ${s.vvSampleCount ?? s.sampleCount ?? 0}</div>
+        <div style="font-size: 0.8rem; color: var(--texto-secundario);">Lineal: ${vvLinear} · Muestras válidas: ${escapeHTML(s.vvSampleCount ?? s.sampleCount ?? 0)}</div>
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
         <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">📡 VH — σ⁰ medio calibrado</div>
         <div style="font-size: 1.3rem; font-weight: 800; color: var(--verde-principal); margin: 4px 0;">${vhText} dB</div>
-        <div style="font-size: 0.8rem; color: var(--texto-secundario);">Lineal: ${vhLinear} · Muestras válidas: ${s.vhSampleCount ?? s.sampleCount ?? 0}</div>
+        <div style="font-size: 0.8rem; color: var(--texto-secundario);">Lineal: ${vhLinear} · Muestras válidas: ${escapeHTML(s.vhSampleCount ?? s.sampleCount ?? 0)}</div>
       </div>
 
       <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px;">
         <div style="font-size: 0.78rem; color: var(--texto-secundario); font-weight: 600;">⚙️ Calibración radiométrica</div>
         <div style="font-size: 1.05rem; font-weight: 800; color: var(--verde-principal); margin: 4px 0;">σ⁰ ELIPSOIDAL</div>
         <div style="font-size: 0.75rem; color: var(--texto-secundario); margin-top: 4px;">
-          ${sarRes.calibrationStatus || 'SIGMA0_ELLIPSOID_CALIBRATED'}<br>
+          ${escapeHTML(sarRes.calibrationStatus || 'SIGMA0_ELLIPSOID_CALIBRATED')}<br>
           Ruido térmico: ${noiseApplied ? 'corregido' : 'no corregido'}<br>
-          ${noiseWarnings.length ? noiseWarnings.map(item => `Aviso: ${item}`).join('<br>') + '<br>' : ''}
+          ${noiseWarnings.length ? noiseWarnings.map(item => `Aviso: ${escapeHTML(item)}`).join('<br>') + '<br>' : ''}
           RTC / terreno: no aplicado<br>
-          Escena: ${sarRes.productId ? sarRes.productId.slice(0, 25) + '...' : 'Sentinel-1 GRD'}<br>
-          Fecha: ${sarRes.date || 'NO DISPONIBLE'} | Sensor: ${sarRes.sensor || 'Sentinel-1'}<br>
-          Modo: ${sarRes.instrumentMode || 'NO REGISTRADO'} | Órbita: ${sarRes.orbitState || 'NO REGISTRADA'}
+          Escena: ${escapeHTML(sarRes.productId ? sarRes.productId.slice(0, 25) + '...' : 'Sentinel-1 GRD')}<br>
+          Fecha: ${escapeHTML(sarRes.date || 'NO DISPONIBLE')} | Sensor: ${escapeHTML(sarRes.sensor || 'Sentinel-1')}<br>
+          Modo: ${escapeHTML(sarRes.instrumentMode || 'NO REGISTRADO')} | Órbita: ${escapeHTML(sarRes.orbitState || 'NO REGISTRADA')}
         </div>
       </div>
     </div>
     <div style="margin-top:10px;padding:10px;border:1px solid var(--borde-suave);border-radius:8px;font-size:0.8rem;color:var(--texto-secundario);">
       <strong>Alcance:</strong> retrodispersión calibrada σ⁰ elipsoidal de VV/VH. No es gamma⁰ RTC ni una medición directa de humedad, biomasa, especie o sanidad.
-      ${limitations.length ? `<ul style="margin:6px 0 0 18px;padding:0;">${limitations.map(item => `<li>${item}</li>`).join('')}</ul>` : ''}
+      ${limitations.length ? `<ul style="margin:6px 0 0 18px;padding:0;">${limitations.map(item => `<li>${escapeHTML(item)}</li>`).join('')}</ul>` : ''}
     </div>
   `;
 }
@@ -1151,15 +1157,15 @@ function createSingleRecommendationCardHtml(c) {
     ? `${c.sueloObservado.ph.toFixed(1)} (referencia cartográfica)`
     : "No disponible en la consulta de INTA";
   const soilRequirementSummary = [
-    `pH requerido: ${phRequired}`,
-    `Textura: ${Array.isArray(soilReq.texturas) && soilReq.texturas.length ? soilReq.texturas.join(", ") : "No especificada"}`,
-    `Drenaje: ${Array.isArray(soilReq.drenaje) && soilReq.drenaje.length ? soilReq.drenaje.join(", ") : "No especificado"}`
+    `pH requerido: ${escapeHTML(phRequired)}`,
+    `Textura: ${Array.isArray(soilReq.texturas) && soilReq.texturas.length ? escapeHTML(soilReq.texturas.join(", ")) : "No especificada"}`,
+    `Drenaje: ${Array.isArray(soilReq.drenaje) && soilReq.drenaje.length ? escapeHTML(soilReq.drenaje.join(", ")) : "No especificado"}`
   ].join(" · ");
   const climateRequirementSummary = [
     typeof climateReq.temperaturaMin === 'number' && Number.isFinite(climateReq.temperaturaMin) && typeof climateReq.temperaturaMax === 'number' && Number.isFinite(climateReq.temperaturaMax)
-      ? `Temperatura: ${climateReq.temperaturaMin}–${climateReq.temperaturaMax} °C` : null,
+      ? `Temperatura: ${escapeHTML(climateReq.temperaturaMin)}–${escapeHTML(climateReq.temperaturaMax)} °C` : null,
     typeof climateReq.precipitacionMin === 'number' && Number.isFinite(climateReq.precipitacionMin)
-      ? `Precipitación mínima: ${climateReq.precipitacionMin} mm/año` : null
+      ? `Precipitación mínima: ${escapeHTML(climateReq.precipitacionMin)} mm/año` : null
   ].filter(Boolean).join(" · ") || "Requerimientos climáticos no especificados en la ficha";
 
   if (currentViewMode === 'simple') {
@@ -1169,7 +1175,7 @@ function createSingleRecommendationCardHtml(c) {
           <div style="display: flex; align-items: center; gap: 10px;">
             <span style="font-size: 2rem;">${icon}</span>
             <div>
-              <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800;">${c.nombre}</h3>
+              <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800;">${escapeHTML(c.nombre)}</h3>
             </div>
           </div>
           <span class="compatibility-badge ${badgeClass}" style="font-size: 0.8rem; padding: 4px 10px;">
@@ -1178,22 +1184,22 @@ function createSingleRecommendationCardHtml(c) {
         </div>
 
         <p style="font-size: 0.88rem; line-height: 1.4; color: var(--texto-principal); margin-bottom: 10px;">
-          ${c.descripcion}
+          ${escapeHTML(c.descripcion)}
         </p>
 
         <div style="background: rgba(0,0,0,0.03); border-radius: 8px; padding: 10px; font-size: 0.82rem; margin-bottom: 10px;">
-          <strong>💡 Factor Clave:</strong> ${factorText}
-          ${c.riesgos && c.riesgos.length > 0 ? `<div style="margin-top: 4px; color: #c0392b;"><strong>⚠️ Limitante Principal:</strong> ${c.riesgos[0]}</div>` : ''}
-          ${c.datosFaltantes && c.datosFaltantes.length > 0 ? `<div style="margin-top: 6px;"><strong>Datos que faltan para clasificar:</strong><ul style="margin:4px 0 0 18px;padding:0;">${c.datosFaltantes.map(item => `<li>${item}</li>`).join("")}</ul></div>` : ''}
+          <strong>💡 Factor Clave:</strong> ${escapeHTML(factorText)}
+          ${c.riesgos && c.riesgos.length > 0 ? `<div style="margin-top: 4px; color: #c0392b;"><strong>⚠️ Limitante Principal:</strong> ${escapeHTML(c.riesgos[0])}</div>` : ''}
+          ${c.datosFaltantes && c.datosFaltantes.length > 0 ? `<div style="margin-top: 6px;"><strong>Datos que faltan para clasificar:</strong><ul style="margin:4px 0 0 18px;padding:0;">${c.datosFaltantes.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul></div>` : ''}
         </div>
 
         <div style="font-size:.8rem;background:rgba(0,0,0,.025);border:1px solid var(--borde-suave);border-radius:7px;padding:9px;margin-bottom:10px;">
-          <strong>🧪 Requerimiento edáfico:</strong> ${soilRequirementSummary}
-          <div style="margin-top:4px;color:var(--texto-secundario);">pH observado en el punto: ${phObserved}. No se reemplaza un dato ausente por un valor estimado.</div>
+          <strong>🧪 Requerimiento edáfico:</strong> ${escapeHTML(soilRequirementSummary)}
+          <div style="margin-top:4px;color:var(--texto-secundario);">pH observado en el punto: ${escapeHTML(phObserved)}. No se reemplaza un dato ausente por un valor estimado.</div>
         </div>
         <div style="font-size: 0.8rem; color: var(--texto-secundario); display: flex; justify-content: space-between;">
-          <span>📅 Siembra: <strong>${c.siembra}</strong></span>
-          <span>🌾 Cosecha: <strong>${c.cosecha}</strong></span>
+          <span>📅 Siembra: <strong>${escapeHTML(c.siembra)}</strong></span>
+          <span>🌾 Cosecha: <strong>${escapeHTML(c.cosecha)}</strong></span>
         </div>
       </article>
     `;
@@ -1204,46 +1210,46 @@ function createSingleRecommendationCardHtml(c) {
           <div style="display: flex; align-items: center; gap: 10px;">
             <span class="crop-icon" style="font-size: 1.8rem;">${icon}</span>
             <div>
-              <h3 style="margin: 0; font-weight: 700;">${c.nombre}</h3>
+              <h3 style="margin: 0; font-weight: 700;">${escapeHTML(c.nombre)}</h3>
             </div>
           </div>
           <div>
-            <span class="compatibility-badge ${badgeClass}">${compatibilityLabel}</span>
+            <span class="compatibility-badge ${badgeClass}">${escapeHTML(compatibilityLabel)}</span>
           </div>
         </div>
 
-        <p class="desc" style="font-size: 0.88rem; margin: 10px 0;">${c.descripcion}</p>
+        <p class="desc" style="font-size: 0.88rem; margin: 10px 0;">${escapeHTML(c.descripcion)}</p>
 
         <div class="crop-grid-details" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; font-size: 0.82rem;">
           <div style="background: rgba(0,0,0,0.02); padding: 10px; border-radius: 6px; border: 1px solid var(--borde-suave);">
             <strong>📅 Calendario Agrícola</strong>
-            <div>Siembra: ${c.siembra}</div>
-            <div>Cosecha: ${c.cosecha}</div>
+            <div>Siembra: ${escapeHTML(c.siembra)}</div>
+            <div>Cosecha: ${escapeHTML(c.cosecha)}</div>
           </div>
           <div style="background: rgba(0,0,0,0.02); padding: 10px; border-radius: 6px; border: 1px solid var(--borde-suave);">
             <strong>🌱 Requerimientos Trazables</strong>
-            <div>Suelo: ${c.reqSuelo}</div>
-            <div>Clima: ${c.reqClima}</div>
+            <div>Suelo: ${escapeHTML(c.reqSuelo)}</div>
+            <div>Clima: ${escapeHTML(c.reqClima)}</div>
           </div>
         </div>
 
         <div class="crop-grid-details" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;font-size:.82rem;">
           <div style="background:rgba(0,0,0,.02);padding:10px;border-radius:6px;border:1px solid var(--borde-suave);">
             <strong>🧪 Requerimientos edáficos del cultivo</strong>
-            <div>pH requerido: ${phRequired}</div>
+            <div>pH requerido: ${escapeHTML(phRequired)}</div>
             <div>Textura: ${Array.isArray(soilReq.texturas) && soilReq.texturas.length ? soilReq.texturas.join(", ") : "No especificada"}</div>
             <div>Drenaje: ${Array.isArray(soilReq.drenaje) && soilReq.drenaje.length ? soilReq.drenaje.join(", ") : "No especificado"}</div>
           </div>
           <div style="background:rgba(0,0,0,.02);padding:10px;border-radius:6px;border:1px solid var(--borde-suave);">
             <strong>📍 Evidencia del punto consultado</strong>
-            <div>pH observado: ${phObserved}</div>
-            <div>Textura: ${c.sueloObservado?.textura || "No disponible"}</div>
-            <div>Drenaje: ${c.sueloObservado?.drenaje || "No disponible"}</div>
-            <div style="color:var(--texto-secundario);font-size:.75rem;margin-top:4px;">Fuente: ${c.sueloObservado?.fuente || "No disponible"}</div>
+            <div>pH observado: ${escapeHTML(phObserved)}</div>
+            <div>Textura: ${escapeHTML(c.sueloObservado?.textura || "No disponible")}</div>
+            <div>Drenaje: ${escapeHTML(c.sueloObservado?.drenaje || "No disponible")}</div>
+            <div style="color:var(--texto-secundario);font-size:.75rem;margin-top:4px;">Fuente: ${escapeHTML(c.sueloObservado?.fuente || "No disponible")}</div>
           </div>
           <div style="grid-column:1/-1;background:rgba(0,0,0,.02);padding:10px;border-radius:6px;border:1px solid var(--borde-suave);">
             <strong>🌦️ Requerimientos climáticos del cultivo</strong>
-            <div>${climateRequirementSummary}</div>
+            <div>${escapeHTML(climateRequirementSummary)}</div>
           </div>
         </div>
 
@@ -1251,18 +1257,18 @@ function createSingleRecommendationCardHtml(c) {
           <div class="report-body" style="font-size: 0.82rem;">
             <div class="report-block">
               <strong>💡 Factores Favorables:</strong>
-              <ul>${displayedMotives.map(m => `<li>${m}</li>`).join("")}</ul>
+              <ul>${displayedMotives.map(m => `<li>${escapeHTML(m)}</li>`).join("")}</ul>
             </div>
             ${c.riesgos && c.riesgos.length > 0 ? `
             <div class="report-block" style="color: #c0392b;">
               <strong>⚠️ Limitantes / Riesgos:</strong>
-              <ul>${c.riesgos.map(r => `<li>${r}</li>`).join("")}</ul>
+              <ul>${c.riesgos.map(r => `<li>${escapeHTML(r)}</li>`).join("")}</ul>
             </div>
             ` : ''}
             ${c.datosFaltantes && c.datosFaltantes.length ? `
             <div class="report-block" style="color:var(--texto-secundario);">
               <strong>Datos que faltan para clasificar:</strong>
-              <ul>${c.datosFaltantes.map(item => `<li>${item}</li>`).join("")}</ul>
+              <ul>${c.datosFaltantes.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>
             </div>` : ''}
             ${isReferenceProfile ? `
             <div class="report-block" style="color:var(--texto-secundario);">
@@ -1326,7 +1332,7 @@ function mostrarErrorUbicacionNoEncontrada(queryTexto) {
       <span style="font-size: 2.5rem; display: block; margin-bottom: 10px;">🔍</span>
       <h3 style="color: var(--texto-principal); margin-top: 0;">No encontramos esa ubicación</h3>
       <p class="explanation" style="max-width: 500px; margin: 10px auto;">
-        Georef no devolvió una jurisdicción para <strong>"${queryTexto}"</strong>. Revisá el nombre o seleccioná un punto directamente en el mapa.
+        Georef no devolvió una jurisdicción para <strong>"${escapeHTML(queryTexto)}"</strong>. Revisá el nombre o seleccioná un punto directamente en el mapa.
       </p>
     </div>
   `;
@@ -1531,8 +1537,8 @@ function renderBatchEvidenceUI() {
 
         pMarker.bindPopup(`
           <div style="font-size:0.8rem; max-width: 180px;">
-            <img src="${img.previewUrl}" style="width:100%; height:80px; object-fit:cover; border-radius:4px;" />
-            <strong>📷 ${img.filename}</strong><br>
+            <img src="${escapeHTML(img.previewUrl)}" style="width:100%; height:80px; object-fit:cover; border-radius:4px;" />
+            <strong>📷 ${escapeHTML(img.filename)}</strong><br>
             <span>Lat ${img.exif.gps.lat.toFixed(4)}, Lng ${img.exif.gps.lng.toFixed(4)}</span>
           </div>
         `);
@@ -1562,17 +1568,17 @@ function renderBatchEvidenceUI() {
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; margin-top: 15px;">
       ${batch.map((imgItem, idx) => `
         <div style="background: rgba(0,0,0,0.02); border: 1px solid var(--borde-suave); border-radius: 8px; padding: 12px; position: relative;">
-          <img src="${imgItem.previewUrl}" alt="Foto de Campo" style="width: 100%; height: 160px; object-fit: cover; border-radius: 6px; border: 1px solid var(--borde-suave);" />
+          <img src="${escapeHTML(imgItem.previewUrl)}" alt="Foto de Campo" style="width: 100%; height: 160px; object-fit: cover; border-radius: 6px; border: 1px solid var(--borde-suave);" />
 
           <div style="font-size: 0.8rem; margin-top: 8px;">
-            <strong>${imgItem.filename}</strong> (${imgItem.dimensions})
+            <strong>${escapeHTML(imgItem.filename)}</strong> (${escapeHTML(imgItem.dimensions)})
             <div style="font-size: 0.75rem; color: var(--texto-secundario); margin-top: 2px;">
-              <div>📅 EXIF Fecha: ${imgItem.exif?.date || 'Sin fecha EXIF'}</div>
+              <div>📅 EXIF Fecha: ${escapeHTML(imgItem.exif?.date || 'Sin fecha EXIF')}</div>
               <div>📍 EXIF GPS: ${imgItem.exif?.hasGps ? `Lat ${imgItem.exif.gps.lat.toFixed(4)}, Lng ${imgItem.exif.gps.lng.toFixed(4)}` : 'Sin coordenadas GPS'}</div>
             </div>
             <div style="margin-top: 6px; font-size: 0.78rem; color: var(--texto-principal); line-height: 1.3;">
               <strong>👁️ Análisis Visual Preliminar:</strong>
-              <div style="color: #27ae60;">${imgItem.visualAnalysis?.inferido}</div>
+              <div style="color: #27ae60;">${escapeHTML(imgItem.visualAnalysis?.inferido)}</div>
             </div>
           </div>
         </div>

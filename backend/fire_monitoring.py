@@ -346,9 +346,19 @@ def _fire_weather_indicator(temp_max, humidity_min, wind_max, precipitation):
     }
     available = sum(value is not None for value in (temp_max, humidity_min, wind_max, precipitation))
     if available == 0:
-        return {"score": None, "riskLabel": "No evaluable", "riskClass": "no-evaluable",
+        return {"score": None, "partialScore": None, "riskLabel": "No evaluable", "riskClass": "no-evaluable",
                 "conditions": checks, "availableConditions": 0, "requiredConditions": 4}
     score = sum(25 for active in checks.values() if active)
+    if available < 4:
+        return {
+            "score": None,
+            "partialScore": score,
+            "riskLabel": "Datos parciales",
+            "riskClass": "datos-parciales",
+            "conditions": checks,
+            "availableConditions": available,
+            "requiredConditions": 4,
+        }
     if score >= 75:
         label, risk_class = "Muy alto", "muy-alto"
     elif score >= 50:
@@ -758,16 +768,13 @@ def historical_fires(payload: dict):
         raise HTTPException(status_code=503, detail="El histórico NASA FIRMS no está configurado: falta FIRMS_MAP_KEY en el servidor.")
 
     geometry_data = payload.get("geometry") if isinstance(payload, dict) else None
-    if geometry_data and geometry_data.get("type") == "Feature":
+    if isinstance(geometry_data, dict) and geometry_data.get("type") == "Feature":
         geometry_data = geometry_data.get("geometry")
-    if not geometry_data or geometry_data.get("type") not in ("Polygon", "MultiPolygon"):
+    if not isinstance(geometry_data, dict) or geometry_data.get("type") not in ("Polygon", "MultiPolygon"):
         raise HTTPException(status_code=400, detail="Seleccioná un lote Polygon o MultiPolygon para consultar el histórico.")
     try:
-        geometry = shape(geometry_data)
-        if geometry.is_empty or not geometry.is_valid:
-            geometry = geometry.buffer(0)
-        if geometry.is_empty or not geometry.is_valid:
-            raise ValueError("Geometría no válida.")
+        from backend.geometry_validation import validate_aoi
+        geometry = validate_aoi(geometry_data, allowed_types=("Polygon", "MultiPolygon"))
         start_date = datetime.date.fromisoformat(str(payload.get("from", "")))
         end_date = datetime.date.fromisoformat(str(payload.get("to", "")))
     except Exception as exc:
@@ -1114,8 +1121,11 @@ def conae_wms_identify(
 @app.get("/api/fires/forecast")
 def fire_weather_forecast(lat: float, lon: float):
     """Pronóstico de tres días; cachea celdas locales y sirve caché obsoleta ante fallos."""
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        raise HTTPException(status_code=400, detail="Coordenadas fuera del rango WGS84.")
+    if (
+        not math.isfinite(lat) or not math.isfinite(lon)
+        or not (-90 <= lat <= 90 and -180 <= lon <= 180)
+    ):
+        raise HTTPException(status_code=422, detail="Coordenadas fuera del rango WGS84.")
 
     cache_key = _forecast_cache_key(lat, lon)
     cached, stale = _get_forecast_cache(cache_key)

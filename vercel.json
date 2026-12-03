@@ -98,7 +98,8 @@
       "fix/firms-auth-diagnostics-crop-soil-values": false,
       "fix/persistencia-forestal-gps": false,
       "fix/auditoria-integral-informes-2026-11-28": false,
-      "fix/audit-integral-final-2026-12": false
+      "fix/audit-integral-final-2026-12": false,
+      "fix/sentinel1-calibration-and-claims": false
     }
   }
 }

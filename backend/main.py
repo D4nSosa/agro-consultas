@@ -86,15 +86,61 @@ def _get_planetary_computer_sas_token():
     return token
 
 
-def _sign_planetary_computer_asset(href):
-    """Firma únicamente assets Landsat alojados en el contenedor público documentado."""
+MAX_SPECTRAL_WINDOW_PIXELS = 2_000_000
+
+
+def _validate_spectral_window(dataset, geometry, label="ráster"):
+    """Reject oversized remote raster windows before Rasterio reads pixel data."""
+    from rasterio.features import geometry_window
+
+    window = geometry_window(dataset, [geometry])
+    pixels = int(window.width) * int(window.height)
+    if pixels <= 0:
+        raise ValueError(f"La ventana de {label} no contiene píxeles.")
+    if pixels > MAX_SPECTRAL_WINDOW_PIXELS:
+        raise ValueError(
+            f"El AOI requiere {pixels:,} píxeles en {label}; "
+            f"el límite por consulta es {MAX_SPECTRAL_WINDOW_PIXELS:,}."
+        )
+    return pixels
+
+
+def _validate_earth_search_sentinel2_asset(href):
+    """Acepta solo COG HTTPS de los buckets públicos oficiales de Earth Search."""
     if not href:
-        return href
+        raise ValueError("El catálogo no publicó una URL para el asset Sentinel-2 requerido.")
     parsed = urllib.parse.urlparse(href)
-    if parsed.netloc != "landsateuwest.blob.core.windows.net" or not parsed.path.startswith("/landsat-c2/"):
+    allowed_hosts = {
+        "sentinel-cogs.s3.us-west-2.amazonaws.com",
+        "e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com",
+    }
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in allowed_hosts
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 443)
+        or not parsed.path.lower().endswith((".tif", ".tiff"))
+    ):
+        raise ValueError("El asset Sentinel-2 no es un COG HTTPS de un bucket oficial autorizado.")
+    return href
+
+
+def _sign_planetary_computer_asset(href):
+    """Firma únicamente assets HTTPS del contenedor Landsat documentado."""
+    if not href:
+        raise ValueError("El catálogo no publicó una URL para el asset Landsat requerido.")
+    parsed = urllib.parse.urlparse(href)
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != "landsateuwest.blob.core.windows.net"
+        or not parsed.path.startswith("/landsat-c2/")
+    ):
+        raise ValueError("El asset Landsat está fuera del contenedor público autorizado.")
+    if "sig=" in parsed.query:
         return href
     token = _get_planetary_computer_sas_token()
-    separator = "&" if "?" in href else "?"
+    separator = "&" if parsed.query else "?"
     return f"{href}{separator}{token}"
 
 
@@ -304,31 +350,13 @@ def get_geom_dict(pydantic_obj):
     return pydantic_obj.dict()
 
 def validate_geometry_shape(geom_dict):
-    """Valida la geometría Shapely, límites WGS84 y rango de superficie."""
+    """Valida geometrías GeoJSON WGS84 con criterios compartidos por la API."""
+    from backend.geometry_validation import validate_aoi
+
     try:
-        geom_shape = shape(geom_dict)
-    except Exception as err:
-        raise HTTPException(status_code=400, detail=f"Estructura GeoJSON inválida: {str(err)}")
-
-    if not geom_shape.is_valid:
-        geom_shape = geom_shape.buffer(0)
-        if not geom_shape.is_valid:
-            raise HTTPException(status_code=400, detail="Geometría GeoJSON autointersecada o topológicamente inválida.")
-
-    bounds = geom_shape.bounds # minx, miny, maxx, maxy
-    if bounds[0] < -180.0 or bounds[2] > 180.0 or bounds[1] < -90.0 or bounds[3] > 90.0:
-        raise HTTPException(status_code=400, detail="Coordenadas fuera del rango válido WGS84 (longitud: -180 a 180, latitud: -90 a 90).")
-
-    if geom_shape.geom_type != 'Point':
-        area_m2 = calculate_shapely_area(geom_shape)
-        area_ha = area_m2 / 10000.0
-        if area_ha > 1000000.0: # > 1,000,000 ha
-            raise HTTPException(
-                status_code=400,
-                detail=f"Superficie excesiva ({round(area_ha):,} ha). El análisis está limitado a lotes y establecimientos individuales (máx. 1.000.000 ha)."
-            )
-
-    return geom_shape
+        return validate_aoi(geom_dict)
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err))
 
 class GeoJSONGeometry(BaseModel):
     type: str
@@ -425,6 +453,15 @@ def search_stac_catalog(req: STACSearchRequest):
         start_def, date_a_def, date_b_def = get_default_dates()
         s_date = req.startDate or start_def
         e_date = req.endDate or date_b_def
+        try:
+            start_day = datetime.date.fromisoformat(s_date)
+            end_day = datetime.date.fromisoformat(e_date)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="Fechas STAC inválidas. Usá el formato YYYY-MM-DD.")
+        if end_day < start_day:
+            raise HTTPException(status_code=422, detail="La fecha final STAC no puede ser anterior a la fecha inicial.")
+        if not math.isfinite(req.maxCloudCover) or not 0 <= req.maxCloudCover <= 100:
+            raise HTTPException(status_code=422, detail="La nubosidad máxima debe estar entre 0 y 100 por ciento.")
         geom_dict = get_geom_dict(req.geometry)
         validate_geometry_shape(geom_dict)
 
@@ -509,6 +546,13 @@ def search_stac_catalog(req: STACSearchRequest):
             quality_href = quality_asset.get("href")
             if not red_href or not nir_href or not quality_href:
                 continue
+            if collection == "sentinel-2-l2a":
+                try:
+                    red_href = _validate_earth_search_sentinel2_asset(red_href)
+                    nir_href = _validate_earth_search_sentinel2_asset(nir_href)
+                    quality_href = _validate_earth_search_sentinel2_asset(quality_href)
+                except ValueError:
+                    continue
 
             red_scale, red_offset, red_resolution = _stac_asset_calibration(red_asset)
             nir_scale, nir_offset, nir_resolution = _stac_asset_calibration(nir_asset)
@@ -639,8 +683,15 @@ def calculate_scaled_ndvi(red_dn, nir_dn, red_scale, red_offset, nir_scale, nir_
     """Calcula NDVI sobre reflectancia calibrada, no sobre DN enteros."""
     red_reflectance = float(red_dn) * float(red_scale) + float(red_offset)
     nir_reflectance = float(nir_dn) * float(nir_scale) + float(nir_offset)
+    if (
+        not math.isfinite(red_reflectance)
+        or not math.isfinite(nir_reflectance)
+        or red_reflectance <= 0
+        or nir_reflectance <= 0
+    ):
+        return None
     denominator = nir_reflectance + red_reflectance
-    if not math.isfinite(denominator) or abs(denominator) <= 1e-8:
+    if not math.isfinite(denominator) or denominator <= 1e-8:
         return None
     value = (nir_reflectance - red_reflectance) / denominator
     return value if math.isfinite(value) else None
@@ -783,6 +834,7 @@ def _process_cog_raster_ndvi_cropped_impl(
                     "nirOffset": nir_offset
                 }, None
 
+            _validate_spectral_window(src_red, geom_proj, "RED")
             out_red, transform_red = rasterio_mask(
                 src_red, [geom_proj], crop=True, nodata=src_red.nodata
             )
@@ -799,6 +851,7 @@ def _process_cog_raster_ndvi_cropped_impl(
                 transformer_nir = pyproj.Transformer.from_crs('EPSG:4326', src_nir.crs, always_xy=True)
                 geom_proj_nir = _project_roi_geometry(geom_shape, transformer_nir)
 
+            _validate_spectral_window(src_nir, geom_proj_nir, "NIR")
             out_nir_raw, transform_nir = rasterio_mask(
                 src_nir, [geom_proj_nir], crop=True, nodata=src_nir.nodata
             )
@@ -837,6 +890,7 @@ def _process_cog_raster_ndvi_cropped_impl(
                             transformer_scl = pyproj.Transformer.from_crs('EPSG:4326', src_scl.crs, always_xy=True)
                             geom_proj_scl = _project_roi_geometry(geom_shape, transformer_scl)
 
+                        _validate_spectral_window(src_scl, geom_proj_scl, "SCL")
                         out_scl_raw, transform_scl = rasterio_mask(
                             src_scl, [geom_proj_scl], crop=True, nodata=src_scl.nodata
                         )
@@ -878,6 +932,7 @@ def _process_cog_raster_ndvi_cropped_impl(
                             transformer_qa = pyproj.Transformer.from_crs('EPSG:4326', src_qa.crs, always_xy=True)
                             geom_proj_qa = _project_roi_geometry(geom_shape, transformer_qa)
 
+                        _validate_spectral_window(src_qa, geom_proj_qa, "QA_PIXEL")
                         out_qa_raw, transform_qa = rasterio_mask(
                             src_qa, [geom_proj_qa], crop=True, nodata=src_qa.nodata
                         )
@@ -930,7 +985,8 @@ def _process_cog_raster_ndvi_cropped_impl(
             valid = (
                 valid_red & valid_nir & (~scl_excluded) & (~qa_excluded) &
                 np.isfinite(red_reflectance) & np.isfinite(nir_reflectance) &
-                np.isfinite(denominator) & (np.abs(denominator) > 1e-8)
+                (red_reflectance > 0) & (nir_reflectance > 0) &
+                np.isfinite(denominator) & (denominator > 1e-8)
             )
 
             ndvi_array = np.full(red_data.shape, np.nan, dtype=np.float64)
@@ -1005,8 +1061,13 @@ def calculate_ndvi(req: NDVIAnalysisRequest):
         start_def, date_a_def, date_b_def = get_default_dates()
         target_date = req.date or date_b_def
         target_dt = datetime.datetime.strptime(target_date, "%Y-%m-%d")
-        start_range = (target_dt - datetime.timedelta(days=45)).strftime("%Y-%m-%d")
-        end_range = target_dt.strftime("%Y-%m-%d")
+        if req.productId:
+            # Un ID STAC identifica una adquisición concreta: no aceptar otra fecha
+            # dentro de la ventana temporal de búsqueda de 45 días.
+            start_range = end_range = target_dt.strftime("%Y-%m-%d")
+        else:
+            start_range = (target_dt - datetime.timedelta(days=45)).strftime("%Y-%m-%d")
+            end_range = target_dt.strftime("%Y-%m-%d")
 
         geom_dict = get_geom_dict(req.geometry)
         geom_shape = validate_geometry_shape(geom_dict)
@@ -1107,24 +1168,28 @@ def calculate_ndvi(req: NDVIAnalysisRequest):
         mean_val = selected_stats["mean"]
         actual_date = selected_product.get("date") or target_date
         cloud_pct = selected_product.get("cloudCover")
-        if mean_val >= 0.65:
-            v_class = "Vegetación densa / vigor alto"
-            desc = "La respuesta espectral NDVI es alta en los píxeles válidos observados."
-        elif mean_val >= 0.35:
-            v_class = "Vegetación moderada"
-            desc = "La respuesta espectral NDVI es intermedia en los píxeles válidos observados."
-        elif mean_val >= 0.15:
-            v_class = "Vegetación escasa"
-            desc = "La respuesta espectral NDVI es baja en los píxeles válidos observados."
-        else:
-            v_class = "Baja respuesta de vegetación"
-            desc = "La respuesta espectral NDVI es muy baja; puede corresponder a suelo, agua, cobertura escasa u otras condiciones."
+        v_class = "NDVI_MEDIO_OBSERVADO"
+        desc = (
+            f"NDVI medio de {mean_val:.3f} calculado sobre píxeles válidos de la escena. "
+            "El índice describe respuesta espectral; no se asigna una clase de vigor o aptitud "
+            "sin calibración local por cobertura, especie, fenología y condiciones de observación."
+        )
 
         collection = selected_product.get("collection")
+        aoi_coverage_percent = _scene_aoi_coverage_percent(
+            geom_shape, selected_product.get("geometry")
+        )
+        selected_stats["aoiCoveragePercent"] = aoi_coverage_percent
+        selected_stats["aoiAreaHa"] = (
+            round(calculate_shapely_area(geom_shape) / 10000.0, 4)
+            if geom_shape.geom_type != "Point" else 0.0
+        )
+        selected_stats["aoiAreaMethod"] = "Geod WGS84"
         quality_mask_type = selected_stats.get("qualityMaskType")
         limitations = [
             "NDVI es un índice espectral; no mide directamente biomasa, rendimiento, sanidad ni humedad del suelo.",
-            "El resultado resume únicamente los píxeles válidos dentro de la geometría consultada."
+            "El resultado resume únicamente los píxeles válidos dentro de la geometría consultada.",
+            "La cobertura de la escena sobre el AOI se calcula por intersección de geometrías STAC; no se presupone cobertura completa del lote."
         ]
         if collection == "landsat-c2-l2":
             limitations.append("Se enmascaran bits QA_PIXEL 0–5; QA_RADSAT no se aplica en esta versión.")
@@ -1228,6 +1293,13 @@ def _masked_array_to_float32(values):
         data[mask] = np.nan
     return data
 
+def _common_valid_reflectance_mask(base_mask, quality_clear, arrays):
+    """Keep only pixels with finite, positive calibrated reflectance in every band."""
+    valid = (~base_mask) & quality_clear
+    for values in arrays.values():
+        valid &= np.isfinite(values) & (values > 0)
+    return valid
+
 def _process_spectral_scene(candidate, geom_shape, requested_indices):
     """Calcula índices sobre reflectancia calibrada y una máscara QA alineada."""
     import numpy as np
@@ -1256,6 +1328,8 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
         url = band_assets[band]["href"]
         if candidate.get("collection") == "landsat-c2-l2":
             url = _sign_planetary_computer_asset(url)
+        elif candidate.get("collection") == "sentinel-2-l2a":
+            url = _validate_earth_search_sentinel2_asset(url)
         urls[band] = url
 
     # Usar la resolución más gruesa entre las bandas utilizadas evita presentar
@@ -1273,6 +1347,7 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
         geom_projected = transform_geometry(
             lambda x, y, z=None: transformer.transform(x, y), geom_shape
         )
+        _validate_spectral_window(reference, mapping(geom_projected), "banda de referencia")
         reference_data, out_transform = rasterio_mask(
             reference, [mapping(geom_projected)], crop=True, filled=False
         )
@@ -1316,6 +1391,8 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
             raise ValueError("La escena no publica una máscara de calidad.")
         if candidate.get("collection") == "landsat-c2-l2":
             quality_href = _sign_planetary_computer_asset(quality_href)
+        elif candidate.get("collection") == "sentinel-2-l2a":
+            quality_href = _validate_earth_search_sentinel2_asset(quality_href)
         with rasterio.open(quality_href) as quality_ds:
             quality = np.zeros((height, width), dtype="float32")
             reproject(
@@ -1333,9 +1410,7 @@ def _process_spectral_scene(candidate, geom_shape, requested_indices):
             clear = np.isin(quality.astype("int16"), [2, 4, 5, 6])
         else:
             clear = np.vectorize(is_landsat_qa_pixel_clear, otypes=[bool])(quality)
-        common_valid = (~base_mask) & clear
-        for array in arrays.values():
-            common_valid &= np.isfinite(array)
+        common_valid = _common_valid_reflectance_mask(base_mask, clear, arrays)
 
         surfaces = {}
         results = {
@@ -1498,6 +1573,13 @@ def calculate_change_detection(req: ChangeDetectionRequest):
         start_def, date_a_def, date_b_def = get_default_dates()
         dA = req.dateA or date_a_def
         dB = req.dateB or date_b_def
+        try:
+            date_a_value = datetime.date.fromisoformat(dA)
+            date_b_value = datetime.date.fromisoformat(dB)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="Fechas de comparación inválidas. Usá el formato YYYY-MM-DD.")
+        if date_b_value <= date_a_value:
+            raise HTTPException(status_code=422, detail="La fecha B debe ser posterior a la fecha A.")
 
         geom_dict = get_geom_dict(req.geometry)
         geom_shape = validate_geometry_shape(geom_dict)
@@ -1520,6 +1602,7 @@ def calculate_change_detection(req: ChangeDetectionRequest):
         # Ambas fechas deben usar el mismo sensor/colección: nunca mezclar S2 y Landsat en una comparación.
         ndvi_resA = None
         ndvi_resB = None
+        attempts = []
         for collection in collections_to_try:
             candidate_a = calculate_ndvi(NDVIAnalysisRequest(
                 geometry=req.geometry, date=dA, collection=collection
@@ -1528,8 +1611,21 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                 geometry=req.geometry, date=dB, collection=collection
             ))
             if candidate_a.get("status") == "REAL" and candidate_b.get("status") == "REAL":
-                ndvi_resA, ndvi_resB = candidate_a, candidate_b
-                break
+                try:
+                    actual_a = datetime.date.fromisoformat(str(candidate_a.get("date", ""))[:10])
+                    actual_b = datetime.date.fromisoformat(str(candidate_b.get("date", ""))[:10])
+                except (TypeError, ValueError):
+                    actual_a = actual_b = None
+                if actual_a is not None and actual_b is not None and actual_b > actual_a:
+                    ndvi_resA, ndvi_resB = candidate_a, candidate_b
+                    break
+                attempts.append({
+                    "collection": collection,
+                    "status": "NON_TEMPORAL_PAIR",
+                    "message": "Las dos consultas resolvieron a la misma fecha de adquisición o a fechas fuera de orden; no se calcula un cambio temporal.",
+                    "dateA": candidate_a.get("date"),
+                    "dateB": candidate_b.get("date"),
+                })
 
         if ndvi_resA and ndvi_resB and ndvi_resA.get("status") == "REAL" and ndvi_resB.get("status") == "REAL":
             statsA = ndvi_resA.get("stats", {})
@@ -1573,27 +1669,76 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                 inc_pct = round((inc_px / total_valid) * 100.0, 1)
                 st_pct = round((st_px / total_valid) * 100.0, 1)
 
+                roi_pixels_a = statsA.get("roiPixelCount")
+                roi_pixels_b = statsB.get("roiPixelCount")
+                roi_pixel_count = max(
+                    [int(value) for value in (roi_pixels_a, roi_pixels_b)
+                     if isinstance(value, (int, float)) and math.isfinite(value) and value > 0],
+                    default=0,
+                )
+                valid_pair_pixels = int(len(valid_diffs))
+                scene_coverage_values = [
+                    statsA.get("aoiCoveragePercent"),
+                    statsB.get("aoiCoveragePercent"),
+                ]
+                scene_coverage_available = all(
+                    isinstance(value, (int, float)) and math.isfinite(value) and 0 <= value <= 100
+                    for value in scene_coverage_values
+                )
+                scene_coverage_pct = (
+                    min(scene_coverage_values) if scene_coverage_available else None
+                )
+                valid_pair_coverage_pct = (
+                    min(100.0, round(
+                        scene_coverage_pct * valid_pair_pixels / roi_pixel_count, 1
+                    ))
+                    if roi_pixel_count and scene_coverage_pct is not None else None
+                )
+                observed_area_ha = (
+                    round(area_ha * valid_pair_coverage_pct / 100.0, 2)
+                    if not is_point and valid_pair_coverage_pct is not None else None
+                )
+                unobserved_area_ha = (
+                    round(max(0.0, area_ha - observed_area_ha), 2)
+                    if observed_area_ha is not None else None
+                )
+
                 if is_point:
                     dec_ha, st_ha, inc_ha = 0.0, 0.0, 0.0
+                elif observed_area_ha is not None:
+                    dec_ha = round((dec_pct / 100.0) * observed_area_ha, 2)
+                    inc_ha = round((inc_pct / 100.0) * observed_area_ha, 2)
+                    st_ha = round(observed_area_ha - dec_ha - inc_ha, 2)
                 else:
-                    dec_ha = round((dec_pct / 100.0) * area_ha, 2)
-                    inc_ha = round((inc_pct / 100.0) * area_ha, 2)
-                    st_ha = round(area_ha - dec_ha - inc_ha, 2)
+                    # No extrapolar porcentajes de píxeles válidos a toda la superficie
+                    # si el procesador no informó el denominador espacial del ROI.
+                    dec_ha = st_ha = inc_ha = None
 
                 delta_ndvi = round(meanB - meanA, 4)
 
-                if dec_pct > 30.0 or delta_ndvi <= -0.15:
-                    classification = "DISMINUCION_SIGNIFICATIVA"
-                    msg = f"Disminución significativa del índice de vegetación detectada (ΔNDVI: {delta_ndvi})."
-                    desc = f"Se observa una disminución del NDVI en {dec_ha} ha ({dec_pct}% del lote). Puede responder a cambios de cobertura, manejo, estacionalidad u otros factores; requiere verificación de campo."
-                elif inc_pct > 30.0 or delta_ndvi >= 0.15:
-                    classification = "AUMENTO_SIGNIFICATIVO"
-                    msg = f"Aumento significativo del índice de vegetación detectado (ΔNDVI: +{delta_ndvi})."
-                    desc = f"Se observa un incremento de la respuesta NDVI en {inc_ha} ha ({inc_pct}% del lote)."
+                if delta_ndvi < 0:
+                    classification = "DISMINUCION_DEL_NDVI_MEDIO"
+                    msg = f"Disminución del NDVI medio entre ambas observaciones (ΔNDVI: {delta_ndvi})."
+                    desc = (
+                        f"La media espectral disminuyó. En los píxeles válidos pareados, "
+                        f"{dec_pct}% quedó por debajo del umbral operativo de -0,15, "
+                        f"{st_pct}% dentro de ±0,15 y {inc_pct}% por encima de +0,15."
+                    )
+                elif delta_ndvi > 0:
+                    classification = "AUMENTO_DEL_NDVI_MEDIO"
+                    msg = f"Aumento del NDVI medio entre ambas observaciones (ΔNDVI: +{delta_ndvi})."
+                    desc = (
+                        f"La media espectral aumentó. En los píxeles válidos pareados, "
+                        f"{inc_pct}% quedó por encima del umbral operativo de +0,15, "
+                        f"{st_pct}% dentro de ±0,15 y {dec_pct}% por debajo de -0,15."
+                    )
                 else:
-                    classification = "ESTABLE"
-                    msg = f"Cobertura vegetativa estable entre ambas observaciones (ΔNDVI: {delta_ndvi})."
-                    desc = f"El {st_pct}% de la superficie del lote ({st_ha} ha) permanece dentro del umbral de variación NDVI de ±0,15 utilizado por este análisis."
+                    classification = "SIN_VARIACION_EN_NDVI_MEDIO"
+                    msg = f"Sin variación en el NDVI medio redondeado entre ambas observaciones (ΔNDVI: {delta_ndvi})."
+                    desc = (
+                        "La media espectral coincide al redondeo informado; la distribución "
+                        "de diferencias por píxel puede presentar aumentos y disminuciones."
+                    )
 
                 return {
                     "period": {"dateA": ndvi_resA.get("date", dA), "dateB": ndvi_resB.get("date", dB)},
@@ -1601,9 +1746,22 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                     "ndviA": meanA,
                     "ndviB": meanB,
                     "totalAreaHa": area_ha,
+                    "observedAreaHa": observed_area_ha,
+                    "unobservedAreaHa": unobserved_area_ha,
+                    "validPairPixels": valid_pair_pixels,
+                    "roiPixelCount": roi_pixel_count or None,
+                    "sceneCoveragePercent": scene_coverage_pct,
+                    "validPairCoveragePercent": valid_pair_coverage_pct,
+                    "areaMethod": (
+                        "Prorrateo por proporción de píxeles válidos pareados respecto del ROI; "
+                        "la superficie sin observación no se extrapola."
+                    ),
                     "isPoint": is_point,
                     "status": "REAL",
                     "spatialComparisonAvailable": True,
+                    "pixelChangeThreshold": 0.15,
+                    "pixelChangeThresholdUnit": "NDVI",
+                    "pixelChangeThresholdStatus": "UMBRAL_OPERATIVO_NO_VALIDADO",
                     "classification": classification,
                     "primaryMessage": msg,
                     "description": desc,
@@ -1624,7 +1782,12 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                         "dateB": ndvi_resB.get("acquiredAt")
                     },
                     "limitations": list(dict.fromkeys(
-                        (ndvi_resA.get("limitations") or []) + (ndvi_resB.get("limitations") or [])
+                        (ndvi_resA.get("limitations") or []) + (ndvi_resB.get("limitations") or []) + [
+                            "Los porcentajes de cambio se calculan sobre píxeles válidos pareados, no sobre píxeles sin observación.",
+                            "La cobertura pareada combina la intersección de las huellas STAC con la proporción de píxeles válidos; si falta la huella de una escena no se informa superficie observada.",
+                            "Las hectáreas por clase se limitan al área observada según la proporción de píxeles pareados válidos; el resto del lote se informa como no observado.",
+                            "El umbral de ±0,15 NDVI agrupa diferencias por píxel con fines descriptivos; no es un umbral de significancia estadística ni está calibrado para una especie o región.",
+                        ]
                     )),
                     "products": {
                         "productA": ndvi_resA.get("productId"),
@@ -1636,18 +1799,18 @@ def calculate_change_detection(req: ChangeDetectionRequest):
             if meanA is not None and meanB is not None:
                 delta_ndvi = round(meanB - meanA, 4)
 
-                if delta_ndvi <= -0.15:
-                    classification = "DISMINUCION_SIGNIFICATIVA"
-                    msg = f"Disminución del índice de vegetación medio (ΔNDVI: {delta_ndvi})."
-                    desc = "Se observa una reducción del NDVI medio entre ambas fechas; no equivale por sí sola a pérdida de biomasa o deterioro sanitario."
-                elif delta_ndvi >= 0.15:
-                    classification = "AUMENTO_SIGNIFICATIVO"
-                    msg = f"Aumento del índice de vegetación medio (ΔNDVI: +{delta_ndvi})."
-                    desc = "Se observa un incremento del NDVI medio entre ambas fechas; no equivale por sí solo a aumento de biomasa."
+                if delta_ndvi < 0:
+                    classification = "DISMINUCION_DEL_NDVI_MEDIO"
+                    msg = f"Disminución del NDVI medio entre ambas fechas (ΔNDVI: {delta_ndvi})."
+                    desc = "La media espectral disminuyó; el cambio no equivale por sí solo a pérdida de biomasa o deterioro sanitario."
+                elif delta_ndvi > 0:
+                    classification = "AUMENTO_DEL_NDVI_MEDIO"
+                    msg = f"Aumento del NDVI medio entre ambas fechas (ΔNDVI: +{delta_ndvi})."
+                    desc = "La media espectral aumentó; el cambio no equivale por sí solo a aumento de biomasa."
                 else:
-                    classification = "ESTABLE"
-                    msg = f"Respuesta espectral media estable entre ambas observaciones (ΔNDVI: {delta_ndvi})."
-                    desc = "La variación del NDVI medio se mantiene dentro del umbral de ±0,15 utilizado."
+                    classification = "SIN_VARIACION_EN_NDVI_MEDIO"
+                    msg = f"Sin variación en el NDVI medio redondeado entre ambas fechas (ΔNDVI: {delta_ndvi})."
+                    desc = "Las medias espectrales coinciden al redondeo informado; no implica estabilidad de cada píxel."
 
                 return {
                     "period": {"dateA": ndvi_resA.get("date", dA), "dateB": ndvi_resB.get("date", dB)},
@@ -1687,15 +1850,21 @@ def calculate_change_detection(req: ChangeDetectionRequest):
                     "disclaimer": "Comparación espacial por píxeles no disponible debido a diferencia de dimensiones o grillas espectrales. Se reporta únicamente la variación entre las medias espectrales del lote."
                 }
 
+        non_temporal_pair = any(
+            item.get("status") == "NON_TEMPORAL_PAIR" for item in attempts
+        )
+        unavailable_status = "UNAVAILABLE" if non_temporal_pair else "INSUFFICIENT_OBSERVATIONS"
+        unavailable_classification = "PAR_NO_TEMPORAL" if non_temporal_pair else "INSUFFICIENT_OBSERVATIONS"
         return {
             "period": {"dateA": dA, "dateB": dB},
-            "deltaNDVI": "INSUFFICIENT_OBSERVATIONS",
+            "deltaNDVI": "N/D" if non_temporal_pair else "INSUFFICIENT_OBSERVATIONS",
             "totalAreaHa": area_ha,
             "isPoint": is_point,
-            "status": "INSUFFICIENT_OBSERVATIONS",
-            "classification": "INSUFFICIENT_OBSERVATIONS",
-            "primaryMessage": "OBSERVACIONES INSUFICIENTES",
-            "description": "Se requieren escenas satelitales válidas con matrices de píxeles procesables para ambas fechas comparadas.",
+            "status": unavailable_status,
+            "classification": unavailable_classification,
+            "primaryMessage": "No hay dos fechas de adquisición distintas para comparar." if non_temporal_pair else "OBSERVACIONES INSUFICIENTES",
+            "description": "Las escenas seleccionadas resolvieron a la misma fecha de adquisición; no existe un par temporal válido." if non_temporal_pair else "Se requieren escenas satelitales válidas con matrices de píxeles procesables para ambas fechas comparadas.",
+            "attempts": attempts,
             "breakdown": {
                 "decrease": {"hectares": "N/D", "percent": "N/D"},
                 "stable": {"hectares": "N/D", "percent": "N/D"},
@@ -1703,6 +1872,8 @@ def calculate_change_detection(req: ChangeDetectionRequest):
             },
             "disclaimer": "No se fabrican variaciones espectrales ni hectáreas sin observaciones de píxeles comparables."
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error en detección de cambios: {str(e)}")
 
@@ -1879,13 +2050,12 @@ def get_sar_analysis(req: SARAnalysisRequest):
                 "license": None,
                 "areaHectares": area_ha,
                 "isPoint": is_point,
-                "allWeather": True,
                 "cloudIndependent": True,
                 "source": "Copernicus Sentinel-1 GRD / AWS Earth Search STAC",
                 "sourceUrl": "https://earth-search.aws.element84.com/v1/collections/sentinel-1-grd",
                 "stats": stats,
                 "processingDiagnostics": {"elapsedMs": total_ms, "sceneProcessingMs": processing_ms, "sceneAttempts": scene_index, "sceneAttemptLimit": max_scene_attempts, "executionMode": "bounded-synchronous"},
-                "pixelQuality": {"vvValidSamples": stats.get("vvSampleCount", 0), "vhValidSamples": stats.get("vhSampleCount", 0), "pairedSampleCount": stats.get("sampleCount", 0), "noiseRemovalApplied": stats.get("noiseRemovalApplied", False)},
+                "pixelQuality": {"vvValidSamples": stats.get("vvSampleCount", 0), "vhValidSamples": stats.get("vhSampleCount", 0), "pairedSampleCount": None, "noiseRemovalApplied": stats.get("noiseRemovalApplied", False)},
                 "interpretation": {
                     "status": "NOT_INFERRED",
                     "message": "La calibración sigma0 elipsoidal describe retrodispersión radar calibrada; no habilita por sí sola inferencias de humedad del suelo, biomasa, especie, sanidad ni estructura forestal."
@@ -1930,9 +2100,10 @@ def get_sar_analysis(req: SARAnalysisRequest):
 def run_full_forest_analysis_endpoint(req: ChangeDetectionRequest):
     """Endpoint unificado que ejecuta búsqueda STAC y evaluación de trazabilidad"""
     start_def, date_a_def, date_b_def = get_default_dates()
+    dA = req.dateA or date_a_def
     dB = req.dateB or date_b_def
 
-    stac_res = search_stac_catalog(STACSearchRequest(geometry=req.geometry, startDate=start_def, endDate=dB))
+    stac_res = search_stac_catalog(STACSearchRequest(geometry=req.geometry, startDate=dA, endDate=dB))
     changes_res = calculate_change_detection(req)
 
     return {
@@ -1959,13 +2130,33 @@ def calculate_shapely_area(geom_shape):
         geod = pyproj.Geod(ellps='WGS84')
         area_m2, _ = geod.geometry_area_perimeter(geom_shape)
         return abs(area_m2)
+    except Exception as exc:
+        # No reemplazar un cálculo geodésico fallido por una aproximación silenciosa.
+        raise ValueError(
+            f"No se pudo calcular el área geodésica WGS84: {type(exc).__name__}"
+        ) from exc
+
+
+def _scene_aoi_coverage_percent(aoi_geometry, scene_geojson):
+    """Geodesic percentage of the requested AOI intersected by a STAC scene footprint."""
+    if not isinstance(scene_geojson, dict):
+        return None
+    try:
+        scene_geometry = shape(scene_geojson)
+        if scene_geometry.is_empty or not scene_geometry.is_valid:
+            return None
+        if aoi_geometry.geom_type == "Point":
+            return 100.0 if scene_geometry.covers(aoi_geometry) else 0.0
+        aoi_area = calculate_shapely_area(aoi_geometry)
+        if aoi_area <= 0:
+            return None
+        intersection = aoi_geometry.intersection(scene_geometry)
+        if intersection.is_empty:
+            return 0.0
+        intersection_area = calculate_shapely_area(intersection)
+        return round(min(100.0, max(0.0, intersection_area * 100.0 / aoi_area)), 1)
     except Exception:
-        # Fallback a proyección local UTM si geod.geometry_area_perimeter falla por estructura compleja
-        centroid = geom_shape.centroid
-        lat_rad = math.radians(centroid.y)
-        meters_per_deg_lat = 111132.92 - 559.82 * math.cos(2 * lat_rad)
-        meters_per_deg_lng = 111412.84 * math.cos(lat_rad)
-        return abs(geom_shape.area) * meters_per_deg_lat * meters_per_deg_lng
+        return None
 
 
 # Public FAO GAEZ v5 and Global Forest Watch lot-level analysis endpoints.
