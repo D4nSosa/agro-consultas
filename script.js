@@ -855,10 +855,6 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
     return;
   }
 
-  const targetGeom = geom || { type: "Point", coordinates: [lng, lat] };
-  // Recover the last successful SAR result for this exact lot. Manual runs refresh it.
-  const savedSar = !manual && geom ? getReportSnapshot(geom)?.sections?.['agro-sentinel1']?.payload || null : null;
-
   if (!manual && !savedSar?.stats) {
     container.innerHTML = `
       <div style="border: 1px solid var(--borde-suave); border-radius: 8px; padding: 14px;">
@@ -885,7 +881,10 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
     </div>
   `;
 
-  const renderRetryState = (message) => {
+  const targetGeom = geom || { type: "Point", coordinates: [lng, lat] };
+  // Recover the last successful SAR result for this exact lot. Manual runs refresh it.
+  const savedSar = !manual && geom ? getReportSnapshot(geom)?.sections?.['agro-sentinel1']?.payload || null : null;
+  const renderRetryState = (message) => {}
     container.innerHTML = `
       <div style="background: rgba(231, 76, 60, 0.08); border: 1px solid rgba(231, 76, 60, 0.3); border-radius: 8px; padding: 15px;">
         <h4 style="margin: 0 0 6px 0; color: #c0392b;">📡 OBSERVACIONES RADAR SAR NO DISPONIBLES</h4>

@@ -34,6 +34,10 @@
     #report-analysis-container *{box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}
     #report-analysis-container img,#report-analysis-container svg,#report-analysis-container canvas{height:auto}
     #report-analysis-container pre{white-space:pre-wrap;word-break:break-word}
+    #report-analysis-container .report-raster-preview{display:block;width:100%;max-height:260px;object-fit:contain;background:var(--bg-principal);border:1px solid var(--borde-suave);border-radius:7px;cursor:zoom-in}
+    #report-raster-zoom-dialog{width:min(96vw,1100px);max-width:96vw;max-height:94vh;padding:12px;border:1px solid var(--borde-suave);border-radius:12px;background:var(--bg-principal);color:var(--texto-principal}
+    #report-raster-zoom-dialog::backdrop{background:rgba(0,0,0,.82)}
+    #report-raster-zoom-dialog img{display:block;width:100%;max-height:80vh;object-fit:contain;image-rendering:pixelated}
     #report-analysis-container table{display:block;width:100%;max-width:100%;overflow-x:auto;border-collapse:collapse}
     #report-analysis-container section,#report-analysis-container article{min-width:0;max-width:100%}
     #report-map{width:100%;max-width:100%}
@@ -375,6 +379,36 @@
 
       // Construir informe unificado desde resultados guardados
       const analysisContainer = document.getElementById('report-analysis-container');
+      if (analysisContainer && !analysisContainer.dataset.rasterZoomBound) {
+        analysisContainer.dataset.rasterZoomBound = 'true';
+        const openRaster = image => {
+          let dialog = document.getElementById('report-raster-zoom-dialog');
+          if (!dialog) {
+            dialog = document.createElement('dialog');
+            dialog.id = 'report-raster-zoom-dialog';
+            dialog.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px"><strong>Vista ampliada del ráster</strong><button type="button" id="report-raster-zoom-close" class="btn outline">Cerrar</button></div><img alt="Ráster ampliado">';
+            document.body.appendChild(dialog);
+            dialog.querySelector('#report-raster-zoom-close').addEventListener('click', () => dialog.close());
+            dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+          }
+          dialog.querySelector('strong').textContent = image.dataset.reportRasterLabel || 'Vista ampliada del ráster';
+          const enlarged = dialog.querySelector('img');
+          enlarged.src = image.src;
+          enlarged.alt = image.alt || 'Ráster ampliado';
+          if (typeof dialog.showModal === 'function') dialog.showModal();
+        };
+        analysisContainer.addEventListener('click', event => {
+          const image = event.target.closest('[data-report-raster-zoom]');
+          if (image) openRaster(image);
+        });
+        analysisContainer.addEventListener('keydown', event => {
+          const image = event.target.closest('[data-report-raster-zoom]');
+          if (image && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            openRaster(image);
+          }
+        });
+      }
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
         analysisContainer.innerHTML = `<p style="color:#c0392b;">No se especificaron coordenadas válidas para generar el informe.</p>`;
         return;
@@ -425,6 +459,12 @@
         // No busca escenas ni ejecuta análisis forestales desde esta pantalla.
         const forestSections = reportSections;
         const forestAnalysis = forestSections['forest-sentinel2']?.payload || null;
+        const terrainEntry = forestSections['forest-terrain'] || null;
+        const terrain = terrainEntry?.payload || null;
+        const spectralEntry = forestSections['forest-spectral'] || null;
+        const spectral = spectralEntry?.payload || null;
+        const sarEntry = reportSections['agro-sentinel1'] || null;
+        const sar = sarEntry?.payload || null;
         const prodA = forestAnalysis?.products?.productA || null;
         const prodB = forestAnalysis?.products?.productB || null;
         const changes = forestAnalysis?.changes || {};
@@ -439,6 +479,12 @@
             return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
           } catch (_) { return null; }
         };
+        const safeRasterPreview = value => typeof value === 'string' &&
+          value.length <= 5000000 &&
+          /^data:image\\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : null;
+        const reportNumber = (value, digits = 2) =>
+          value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
+            ? Number(value).toFixed(digits) : 'N/D';
         const renderScene = (product, label, color) => {
           if (!product) return '<p style="font-size:.82rem;color:var(--texto-secundario)">No hay escena registrada para esta fecha.</p>';
           const preview = safeImage(product.assets?.thumbnail || product.assets?.visual);
