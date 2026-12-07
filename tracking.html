@@ -199,11 +199,15 @@
     import { getClimateHistory } from './services/sources/nasaPowerService.js';
     import { generateRecommendations, loadCultivosData } from './services/recommendationEngine.js';
     import { getLotContext, setLotContext, clearLotContext, onLotContextChange } from './services/lotContext.js';
+    import { getGeometryFingerprint, saveReportSection } from './services/reportAnalysisStore.js';
+    import { recordReportHistoryEvent } from './services/reportAnalysisHistory.js';
 
     let map = null;
     let watchId = null;
     let gpsPoints = [];
+    let gpsSamples = [];
     let gpsAccuracyValues = [];
+    let trackingStartedAt = null;
     let polyline = null;
     let polygonLayer = null;
     let userMarker = null;
@@ -261,7 +265,9 @@
       }
 
       gpsPoints = [];
+      gpsSamples = [];
       gpsAccuracyValues = [];
+      trackingStartedAt = new Date().toISOString();
       if (polyline) map.removeLayer(polyline);
       if (polygonLayer) map.removeLayer(polygonLayer);
       polygonLayer = null;
@@ -284,6 +290,7 @@
           const latLng = [lat, lng];
 
           gpsPoints.push(pt);
+          gpsSamples.push({ timestamp: new Date(pos.timestamp || Date.now()).toISOString(), lat, lng, accuracyMeters: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null, source: 'watchPosition' });
 
           if (!polyline) {
             polyline = L.polyline([latLng], { color: '#e67e22', weight: 4, dashArray: '5, 8' }).addTo(map);
@@ -313,6 +320,7 @@
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         gpsPoints.push([lng, lat]);
+        gpsSamples.push({ timestamp: new Date(pos.timestamp || Date.now()).toISOString(), lat, lng, accuracyMeters: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null, source: 'manual-point' });
         if (Number.isFinite(pos.coords.accuracy)) gpsAccuracyValues.push(pos.coords.accuracy);
         const latLng = [lat, lng];
         if (polyline) polyline.addLatLng(latLng);
@@ -361,6 +369,39 @@
         if (applySharedLotRef) applySharedLotRef(getLotContext());
         alert(`No se pudo guardar el lote: ${error.message}`);
         return;
+      }
+
+      const trackingEndedAt = new Date().toISOString();
+      const trackingSummary = {
+        startedAt: trackingStartedAt,
+        endedAt: trackingEndedAt,
+        durationSeconds: trackingStartedAt ? Math.max(0, Math.round((Date.parse(trackingEndedAt) - Date.parse(trackingStartedAt)) / 1000)) : null,
+        sampleCount: gpsSamples.length,
+        accuracySamples: sortedAccuracy.length,
+        medianAccuracyMeters: medianAccuracy,
+        maxAccuracyMeters: maxAccuracy,
+        areaMethod: 'geodesic approximation from recorded GNSS vertices'
+      };
+      const geometryFingerprint = getGeometryFingerprint(currentFeature.geometry);
+      recordReportHistoryEvent({
+        geometryFingerprint,
+        lotId: currentFeature.properties?.workspaceLotId || null,
+        lotName,
+        section: 'field-tracking',
+        module: 'campo',
+        source: 'Geolocalización GNSS del dispositivo',
+        recordedAt: trackingEndedAt,
+        payload: { ...trackingSummary, samples: gpsSamples }
+      }).catch(error => console.warn('[Agro-Consultas] No se pudo guardar el recorrido histórico:', error.message));
+      try {
+        saveReportSection(currentFeature.geometry, 'field-tracking-summary', trackingSummary, {
+          module: 'campo',
+          source: 'Geolocalización GNSS del dispositivo',
+          lotId: currentFeature.properties?.workspaceLotId || null,
+          lotName
+        });
+      } catch (error) {
+        console.warn('[Agro-Consultas] No se pudo guardar el resumen del recorrido para Informes:', error.message);
       }
 
       if (!polygonLayer || !map.hasLayer(polygonLayer)) {

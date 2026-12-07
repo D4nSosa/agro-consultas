@@ -112,6 +112,11 @@
     </div>
 
     <!-- Contenedor del Análisis Territorial -->
+    <section id="report-history-container" class="card" style="padding: 18px; margin-bottom: 20px;">
+      <h2 style="margin:0 0 8px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2>
+      <p style="margin:0;color:var(--texto-secundario);font-size:.82rem">Recuperando registros históricos del navegador…</p>
+    </section>
+
     <div id="report-analysis-container" class="card" style="padding: 20px; margin-bottom: 25px;">
       <div style="text-align: center; padding: 30px;">
         <span style="font-size: 2rem; display: block; margin-bottom: 10px;">⏳</span>
@@ -133,7 +138,8 @@
   <script type="module">
     import { getLotContext, setLotContext, normalizeLotFeature } from './services/lotContext.js';
     import { calculateArea, calculateCentroid } from './forestal/utils/geo.js';
-    import { getReportSnapshot, saveReportSections } from './services/reportAnalysisStore.js';
+    import { getReportSnapshot, getGeometryFingerprint, saveReportSections } from './services/reportAnalysisStore.js';
+    import { getReportHistory, compareReportHistoryEvents } from './services/reportAnalysisHistory.js';
 
     document.addEventListener('DOMContentLoaded', async () => {
       let activeReportFeature = null;
@@ -418,6 +424,55 @@
         // Informes es una vista de lectura: recupera los resultados registrados por cada módulo.
         const reportSnapshot = parsedGeom?.geometry ? getReportSnapshot(parsedGeom.geometry) : null;
         const reportSections = reportSnapshot?.sections || {};
+        const historyEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+        const historyContainer = document.getElementById('report-history-container');
+        let historyEvents = [];
+        let historyReadError = null;
+        if (activeReportFeature?.geometry) {
+          try {
+            historyEvents = await getReportHistory({
+              geometryFingerprint: getGeometryFingerprint(activeReportFeature.geometry),
+              lotId: activeReportFeature.properties?.workspaceLotId || null
+            }, { limit: 50 });
+          } catch (error) {
+            historyReadError = error;
+          }
+        }
+        const historySectionLabels = {
+          'agro-territory': 'Diagnóstico territorial',
+          'agro-environment': 'Suelo y clima',
+          'agro-recommendations': 'Recomendaciones agro',
+          'agro-sentinel1': 'Radar Sentinel-1',
+          'forest-sentinel2': 'Análisis forestal Sentinel-2',
+          'forest-terrain': 'Relieve y pendiente',
+          'forest-spectral': 'Índices espectrales',
+          'forest-inventory': 'Inventario de campo',
+          'forest-photo-analysis': 'Fotografías de campo',
+          'fire-history': 'Histórico de incendios',
+          'field-tracking': 'Recorrido GPS',
+          'field-tracking-summary': 'Resumen GPS'
+        };
+        const historyNumber = value => Number(value).toLocaleString('es-AR', { maximumFractionDigits: 3 });
+        if (historyContainer) {
+          if (historyReadError) {
+            historyContainer.innerHTML = '<h2 style="margin:0 0 8px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2><p style="color:var(--texto-secundario);font-size:.82rem">No se pudo leer el historial local: ' + historyEscape(historyReadError.message) + '. Los resultados actuales del informe siguen disponibles.</p>';
+          } else if (!historyEvents.length) {
+            historyContainer.innerHTML = '<h2 style="margin:0 0 8px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2><p style="color:var(--texto-secundario);font-size:.82rem">Todavía no hay ejecuciones históricas guardadas para este lote. Los resultados guardados antes de habilitar el historial no pueden reconstruirse porque se conservaba únicamente la última versión de cada sección.</p><p style="color:var(--texto-secundario);font-size:.76rem">Los nuevos análisis se registran en este navegador. Todavía no se sincronizan entre dispositivos.</p>';
+          } else {
+            const historyRows = historyEvents.map((event, index) => {
+              const previous = historyEvents.slice(index + 1).find(item => item.section === event.section && item.source === event.source);
+              const changes = previous ? compareReportHistoryEvents(event, previous).slice(0, 3) : [];
+              const comparison = changes.length
+                ? '<div style="margin-top:7px;padding-top:7px;border-top:1px solid var(--borde-suave);font-size:.74rem;color:var(--texto-secundario)"><strong>Campos numéricos coincidentes:</strong>' + changes.map(item => '<div>' + historyEscape(item.path) + ': ' + historyNumber(item.previous) + ' → ' + historyNumber(item.current) + ' (Δ ' + (item.delta > 0 ? '+' : '') + historyNumber(item.delta) + ')</div>').join('') + '</div>'
+                : '';
+              const gpsSummary = event.section === 'field-tracking'
+                ? '<div style="font-size:.76rem;color:var(--texto-secundario);margin-top:5px">' + historyEscape(event.payload?.sampleCount ?? 'N/D') + ' posiciones GNSS · precisión mediana ' + historyEscape(event.payload?.medianAccuracyMeters == null ? 'N/D' : historyNumber(event.payload.medianAccuracyMeters) + ' m') + '</div>'
+                : '';
+              return '<article style="padding:10px 0;border-bottom:1px solid var(--borde-suave)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong style="font-size:.84rem;color:var(--texto-principal)">' + historyEscape(historySectionLabels[event.section] || event.section) + '</strong><time style="font-size:.74rem;color:var(--texto-secundario)">' + historyEscape(new Date(event.recordedAt).toLocaleString('es-AR')) + '</time></div><div style="font-size:.76rem;color:var(--texto-secundario);margin-top:4px">' + historyEscape(event.module) + ' · ' + historyEscape(event.source || 'Fuente no informada') + (event.origin === 'import' ? ' · importado' : '') + '</div>' + gpsSummary + comparison + '</article>';
+            }).join('');
+            historyContainer.innerHTML = '<h2 style="margin:0 0 5px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2><p style="margin:0 0 8px;color:var(--texto-secundario);font-size:.76rem">' + historyEvents.length + ' registros recientes · almacenamiento local de este navegador. Las variaciones comparan campos numéricos con igual sección y fuente; no interpretan si el cambio es favorable ni sustituyen la validación de unidades y metodología.</p>' + historyRows + '<p style="margin:10px 0 0;color:var(--texto-secundario);font-size:.73rem">Se conservan hasta 250 eventos por lote. El historial no se sincroniza entre dispositivos ni constituye una copia de seguridad.</p>';
+          }
+        }
         const agroTerritory = reportSections['agro-territory']?.payload || null;
         const agroEnvironment = reportSections['agro-environment']?.payload || null;
         const agroRecommendations = reportSections['agro-recommendations']?.payload || null;
