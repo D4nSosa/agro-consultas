@@ -97,9 +97,9 @@ export async function getReportHistory(identityInput, options = {}) {
     const transaction = database.transaction(STORE_NAME, 'readonly');
     const request = transaction.objectStore(STORE_NAME).getAll();
     request.onsuccess = () => {
-      const events = request.result.filter(event =>
-        (lotId && event.lotId === lotId) ||
-        (fingerprint && event.geometryFingerprint === fingerprint)
+      const events = request.result.filter(event => lotId
+        ? (event.lotId === lotId || (!event.lotId && fingerprint && event.geometryFingerprint === fingerprint))
+        : (fingerprint && event.geometryFingerprint === fingerprint)
       );
       events.sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt));
       resolve(events.slice(0, limit).map(cloneJson));
