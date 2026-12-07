@@ -3,6 +3,9 @@
  * Cada resultado queda asociado a una huella determinista de la geometría GeoJSON.
  * El informe solo lee este estado: no ejecuta consultas ni reprocesa fuentes.
  */
+import { getLotContext } from './lotContext.js';
+import { recordReportHistoryEvent } from './reportAnalysisHistory.js';
+
 const STORAGE_KEY = 'agro_report_analysis_v1';
 
 function unwrapGeometry(input) {
@@ -23,6 +26,31 @@ export function getGeometryFingerprint(input) {
   return 'geo-v1-' + (hash >>> 0).toString(16).padStart(8, '0');
 }
 
+function historyIdentity(geometryInput, fingerprint, metadata = {}) {
+  const feature = geometryInput?.type === 'Feature' ? geometryInput : null;
+  let lotId = metadata.lotId || feature?.properties?.workspaceLotId || null;
+  let lotName = metadata.lotName || feature?.properties?.name || feature?.properties?.nombre || null;
+  if (!lotId) {
+    try {
+      const active = getLotContext();
+      if (active && getGeometryFingerprint(active.geometry) === fingerprint) {
+        lotId = active.properties?.workspaceLotId || null;
+        lotName = lotName || active.properties?.name || active.properties?.nombre || null;
+      }
+    } catch (_) { /* Geometry fingerprint remains the safe fallback identity. */ }
+  }
+  return { lotId, lotName };
+}
+
+function appendHistory(geometryInput, fingerprint, section, entry, metadata = {}, origin = 'execution') {
+  const identity = historyIdentity(geometryInput, fingerprint, metadata);
+  recordReportHistoryEvent({
+    geometryFingerprint: fingerprint, lotId: identity.lotId, lotName: identity.lotName,
+    section, module: entry.module || metadata.module || 'unknown',
+    source: entry.source ?? metadata.source ?? null,
+    recordedAt: entry.updatedAt || new Date().toISOString(), origin, payload: entry.payload
+  }).catch(error => console.warn('[Agro-Consultas] No se pudo conservar el historial del análisis:', error.message));
+}
 function stateUpdatedAt(state) {
   const topLevel = Date.parse(state?.updatedAt || '') || 0;
   const records = Object.values(state?.records || {});
@@ -76,6 +104,7 @@ export function saveReportSection(geometryInput, section, payload, metadata = {}
   record.updatedAt = new Date().toISOString();
   state.records[fingerprint] = record;
   if (!writeState(state)) throw new Error('No se pudo guardar el resultado analítico en el navegador.');
+  appendHistory(geometryInput, fingerprint, section, record.sections[section], metadata);
   return { fingerprint, updatedAt: record.updatedAt };
 }
 
@@ -115,6 +144,7 @@ export function saveReportSections(geometryInput, sectionsInput) {
   record.updatedAt = now;
   state.records[fingerprint] = record;
   if (!writeState(state)) throw new Error('No se pudo guardar el informe importado en el navegador.');
+  for (const [section, entry] of entries) appendHistory(geometryInput, fingerprint, section, record.sections[section], {}, 'import');
   return { fingerprint, updatedAt: record.updatedAt, sectionCount: entries.length };
 }
 

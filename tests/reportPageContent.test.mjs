@@ -175,3 +175,20 @@ test('unified report includes available GPS sampling quality metadata', () => {
   assert.match(report, /Precisión GNSS mediana \/ máxima/);
   assert.match(report, /No se conserva una bitácora temporal/);
 });
+
+
+test('unified report exposes an append-only lot history and cautious metric comparisons', () => {
+  assert.match(report, /report-history-container/);
+  assert.match(report, /getReportHistory/);
+  assert.match(report, /compareReportHistoryEvents/);
+  assert.match(report, /no se sincronizan entre dispositivos/i);
+  assert.match(report, /no pueden reconstruirse/i);
+});
+
+test('GPS tracking stores timestamped samples in the lot history', async () => {
+  const tracking = await readFile(new URL('../tracking.html', import.meta.url), 'utf8');
+  assert.match(tracking, /gpsSamples\.push\(\{\s*timestamp:/);
+  assert.match(tracking, /recordReportHistoryEvent/);
+  assert.match(tracking, /section: 'field-tracking'/);
+  assert.match(tracking, /accuracyMeters:/);
+});
