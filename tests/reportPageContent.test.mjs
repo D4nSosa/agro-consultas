@@ -187,7 +187,7 @@ test('unified report exposes an append-only lot history and cautious metric comp
 
 test('GPS tracking stores timestamped samples in the lot history', async () => {
   const tracking = await readFile(new URL('../tracking.html', import.meta.url), 'utf8');
-  assert.match(tracking, /gpsSamples.push({ timestamp:/);
+  assert.match(tracking, /gpsSamples\\.push\\(\\{\\s*timestamp:/);
   assert.match(tracking, /recordReportHistoryEvent/);
   assert.match(tracking, /section: 'field-tracking'/);
   assert.match(tracking, /accuracyMeters:/);
