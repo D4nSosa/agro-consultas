@@ -24,13 +24,21 @@ function openDatabase() {
         store.createIndex('recordedAt', 'recordedAt', { unique: false });
       }
     };
+    let blocked = false;
     request.onsuccess = () => {
       const database = request.result;
+      if (blocked) {
+        database.close();
+        return;
+      }
       database.onversionchange = () => database.close();
       resolve(database);
     };
     request.onerror = () => reject(request.error || new Error('No se pudo abrir el historial territorial.'));
-    request.onblocked = () => reject(new Error('La base histórica está bloqueada por otra pestaña.'));
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error('La base histórica está bloqueada por otra pestaña.'));
+    };
   });
 }
 
@@ -96,17 +104,31 @@ export async function getReportHistory(identityInput, options = {}) {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readonly');
     const request = transaction.objectStore(STORE_NAME).getAll();
+    let result = [];
+    let settled = false;
+    const fail = error => {
+      if (settled) return;
+      settled = true;
+      database.close();
+      reject(error || new Error('No se pudo leer el historial territorial.'));
+    };
     request.onsuccess = () => {
       const events = request.result.filter(event => lotId
         ? (event.lotId === lotId || (!event.lotId && fingerprint && event.geometryFingerprint === fingerprint))
         : (fingerprint && event.geometryFingerprint === fingerprint)
       );
       events.sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt));
-      resolve(events.slice(0, limit).map(cloneJson));
+      result = events.slice(0, limit).map(cloneJson);
     };
-    request.onerror = () => reject(request.error || new Error('No se pudo leer el historial territorial.'));
-    transaction.oncomplete = () => database.close();
-    transaction.onerror = () => { database.close(); reject(transaction.error); };
+    request.onerror = () => fail(request.error);
+    transaction.oncomplete = () => {
+      if (settled) return;
+      settled = true;
+      database.close();
+      resolve(result);
+    };
+    transaction.onerror = () => fail(transaction.error);
+    transaction.onabort = () => fail(transaction.error || new Error('Se canceló la lectura del historial territorial.'));
   });
 }
 
