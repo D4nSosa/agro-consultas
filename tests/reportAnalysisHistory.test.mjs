@@ -119,7 +119,8 @@ function createIndexedDbMock() {
   };
 }
 
-function installIndexedDb(t, value = createIndexedDbMock()) {
+function installIndexedDb(t, value) {
+  if (arguments.length < 2) value = createIndexedDbMock();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
   Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value });
   t.after(() => {
