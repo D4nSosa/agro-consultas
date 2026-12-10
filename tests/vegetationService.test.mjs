@@ -29,7 +29,7 @@ test('NDVI distingue NoData de un cero espectral válido', () => {
 });
 
 test('NDVI limita resultados al rango físico esperado', () => {
-  assert.equal(calculateNDVIValue(0.8, 0.2), 0.6);
+  assert.ok(Math.abs(calculateNDVIValue(0.8, 0.2) - 0.6) < 1e-12);
   assert.equal(calculateNDVIValue(2, -1), 1);
   assert.equal(calculateNDVIValue(-1, 2), -1);
 });
