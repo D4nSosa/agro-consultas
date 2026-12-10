@@ -58,12 +58,15 @@ function escapeHTML(value) {
   })[char]);
 }
 
-function persistAgroReportSection(section, payload, source = 'Agro module') {
+async function persistAgroReportSection(section, payload, source = 'Agro module') {
   if (!currentAOIPolygon) return;
   try {
-    saveReportSection(currentAOIPolygon, section, payload, { module: 'agro', source });
+    const result = await saveReportSection(currentAOIPolygon, section, payload, { module: 'agro', source });
+    if (!result.historyStored) console.warn('[Agro-Consultas] Resultado guardado; historial no confirmado:', result.historyError);
+    return result;
   } catch (error) {
     console.warn('[Agro-Consultas] No se pudo guardar el resultado para Informes:', error.message);
+    return null;
   }
 }
 
@@ -919,10 +922,11 @@ export async function renderSarRadarUI(lat, lng, geom = null, manual = false) {
   // Persist only polygon analyses, bound to the exact geometry used by Sentinel-1.
   if (geom && ['Polygon', 'MultiPolygon'].includes(geom.type)) {
     try {
-      saveReportSection(geom, 'agro-sentinel1', sarRes, {
+      const saved = await saveReportSection(geom, 'agro-sentinel1', sarRes, {
         module: 'agro',
         source: 'Sentinel-1 GRD · sigma0 elipsoidal'
       });
+      if (!saved.historyStored) console.warn('[Agro-Consultas] Sentinel-1 guardado; historial no confirmado:', saved.historyError);
     } catch (error) {
       console.warn('[Agro-Consultas] No se pudo guardar Sentinel-1 para Informes:', error.message);
     }

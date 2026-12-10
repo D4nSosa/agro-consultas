@@ -79,9 +79,21 @@ export async function recordReportHistoryEvent(input) {
     const transaction = database.transaction(STORE_NAME, 'readwrite');
     const store = transaction.objectStore(STORE_NAME);
     let result = null;
-    transaction.oncomplete = () => { database.close(); resolve(result || { stored: true, id: event.id }); };
-    transaction.onerror = () => { database.close(); reject(transaction.error || new Error('Falló la escritura del historial territorial.')); };
-    transaction.onabort = () => { database.close(); reject(transaction.error || new Error('Se canceló la escritura del historial territorial.')); };
+    let settled = false;
+    const fail = error => {
+      if (settled) return;
+      settled = true;
+      database.close();
+      reject(error || new Error('Falló la escritura del historial territorial.'));
+    };
+    transaction.oncomplete = () => {
+      if (settled) return;
+      settled = true;
+      database.close();
+      resolve(result || { stored: true, id: event.id });
+    };
+    transaction.onerror = () => fail(transaction.error);
+    transaction.onabort = () => fail(transaction.error || new Error('Se canceló la escritura del historial territorial.'));
 
     store.put(event);
     const request = store.getAll();
@@ -113,8 +125,10 @@ export async function getReportHistory(identityInput, options = {}) {
       reject(error || new Error('No se pudo leer el historial territorial.'));
     };
     request.onsuccess = () => {
+      // Explicit lot identity is strict: geometry-only legacy events cannot be
+      // attributed safely when multiple workspace lots share the same geometry.
       const events = request.result.filter(event => lotId
-        ? (event.lotId === lotId || (!event.lotId && fingerprint && event.geometryFingerprint === fingerprint))
+        ? event.lotId === lotId
         : (fingerprint && event.geometryFingerprint === fingerprint)
       );
       events.sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt));

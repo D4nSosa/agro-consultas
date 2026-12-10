@@ -179,3 +179,57 @@ test('rechaza explícitamente cuando IndexedDB no está disponible', async t => 
   );
   await assert.rejects(getReportHistory({ geometryFingerprint: 'geo-a' }), /no ofrece IndexedDB/);
 });
+
+test('el historial por lote no incorpora eventos heredados sin identidad de lote', async t => {
+  installIndexedDb(t);
+  const { recordReportHistoryEvent, getReportHistory } = await import('../services/reportAnalysisHistory.js');
+  await recordReportHistoryEvent({
+    geometryFingerprint: 'geo-shared', lotId: 'lot-a', section: 'ndvi',
+    recordedAt: '2026-12-03T10:00:00.000Z', payload: { value: 1 }
+  });
+  await recordReportHistoryEvent({
+    geometryFingerprint: 'geo-shared', section: 'ndvi',
+    recordedAt: '2026-12-04T10:00:00.000Z', payload: { value: 99 }
+  });
+  const events = await getReportHistory({ geometryFingerprint: 'geo-shared', lotId: 'lot-a' });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].payload.value, 1);
+});
+
+function installLocalStorage(t) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const values = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: key => values.has(key) ? values.get(key) : null,
+      setItem: (key, value) => values.set(key, String(value))
+    }
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+}
+
+test('saveReportSection espera la confirmación de IndexedDB y reporta el estado del historial', async t => {
+  installIndexedDb(t);
+  installLocalStorage(t);
+  const { saveReportSection, getReportSnapshot } = await import('../services/reportAnalysisStore.js');
+  const geometry = { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] };
+  const result = await saveReportSection(geometry, 'ndvi', { mean: 0.42 }, { module: 'forestal', source: 'Sentinel-2' });
+  assert.equal(result.historyStored, true);
+  assert.equal(result.historyError, null);
+  assert.equal(getReportSnapshot(geometry).sections.ndvi.payload.mean, 0.42);
+});
+
+test('saveReportSection conserva el snapshot e informa si IndexedDB no está disponible', async t => {
+  installIndexedDb(t, undefined);
+  installLocalStorage(t);
+  const { saveReportSection, getReportSnapshot } = await import('../services/reportAnalysisStore.js');
+  const geometry = { type: 'Polygon', coordinates: [[[2, 2], [3, 2], [3, 3], [2, 3], [2, 2]]] };
+  const result = await saveReportSection(geometry, 'ndvi', { mean: 0.31 });
+  assert.equal(result.historyStored, false);
+  assert.match(result.historyError, /no ofrece IndexedDB/);
+  assert.equal(getReportSnapshot(geometry).sections.ndvi.payload.mean, 0.31);
+});

@@ -25,7 +25,7 @@ export async function analyzeVegetation(geometry, productInfo) {
   }
 
   // 1. Si productInfo ya trae estadísticas ráster previamente procesadas en el backend
-  if (productInfo.stats && typeof productInfo.stats.mean === 'number') {
+  if (productInfo.stats && Number.isFinite(productInfo.stats.mean)) {
     return {
       available: true,
       state: 'NDVI_CALCULADO_RASTER',
@@ -59,7 +59,7 @@ export async function analyzeVegetation(geometry, productInfo) {
 
     if (response.ok) {
       const data = await response.json();
-      if (data.status === 'REAL' && data.stats) {
+      if (data.status === 'REAL' && data.stats && Number.isFinite(data.stats.mean)) {
         return {
           available: true,
           state: 'NDVI_CALCULADO_RASTER',
