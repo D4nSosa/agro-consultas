@@ -462,31 +462,6 @@
         };
         const historyNumber = value => Number(value).toLocaleString('es-AR', { maximumFractionDigits: 3 });
         if (historyContainer) {
-          if (activeReportFeature?.geometry) {
-            const snapshotButton = document.createElement('button');
-            snapshotButton.type = 'button';
-            snapshotButton.className = 'btn primary';
-            snapshotButton.style.cssText = 'margin:8px 0 12px;background:#159d68;border-color:#159d68';
-            snapshotButton.textContent = '📚 Guardar instantánea de resultados actuales';
-            snapshotButton.title = 'Agrupa los resultados ya guardados de todos los módulos; no vuelve a ejecutar consultas.';
-            snapshotButton.addEventListener('click', async () => {
-              snapshotButton.disabled = true;
-              snapshotButton.textContent = 'Guardando…';
-              try {
-                await saveReportExecutionSnapshot(activeReportFeature.geometry, {
-                  lotId: activeReportFeature.properties?.workspaceLotId || null,
-                  lotName: activeReportFeature.properties?.name || null
-                });
-                snapshotButton.textContent = '✓ Instantánea guardada';
-                setTimeout(() => window.location.reload(), 350);
-              } catch (error) {
-                snapshotButton.disabled = false;
-                snapshotButton.textContent = 'No se pudo guardar · Reintentar';
-                snapshotButton.title = error.message;
-              }
-            });
-            historyContainer.appendChild(snapshotButton);
-          }
           if (historyReadError) {
             historyContainer.innerHTML = '<h2 style="margin:0 0 8px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2><p style="color:var(--texto-secundario);font-size:.82rem">No se pudo leer el historial local: ' + historyEscape(historyReadError.message) + '. Los resultados actuales del informe siguen disponibles.</p>';
           } else if (!historyEvents.length) {
@@ -505,6 +480,31 @@
             }).join('');
             historyContainer.innerHTML = '<h2 style="margin:0 0 5px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2><p style="margin:0 0 8px;color:var(--texto-secundario);font-size:.76rem">' + historyEvents.length + ' registros recientes · almacenamiento local de este navegador. Las variaciones comparan campos numéricos con igual sección y fuente; no interpretan si el cambio es favorable ni sustituyen la validación de unidades y metodología.</p>' + historyRows + '<p style="margin:10px 0 0;color:var(--texto-secundario);font-size:.73rem">Se conservan hasta 250 eventos por lote. El historial no se sincroniza entre dispositivos ni constituye una copia de seguridad.</p>';
           }
+        }
+        if (historyContainer && activeReportFeature?.geometry) {
+          const snapshotButton = document.createElement('button');
+          snapshotButton.type = 'button';
+          snapshotButton.className = 'btn primary';
+          snapshotButton.style.cssText = 'margin:8px 0 12px;background:#159d68;border-color:#159d68';
+          snapshotButton.textContent = '📚 Guardar instantánea de resultados actuales';
+          snapshotButton.title = 'Agrupa los resultados ya guardados de todos los módulos; no vuelve a ejecutar consultas.';
+          snapshotButton.addEventListener('click', async () => {
+            snapshotButton.disabled = true;
+            snapshotButton.textContent = 'Guardando…';
+            try {
+              await saveReportExecutionSnapshot(activeReportFeature.geometry, {
+                lotId: activeReportFeature.properties?.workspaceLotId || null,
+                lotName: activeReportFeature.properties?.name || null
+              });
+              snapshotButton.textContent = '✓ Instantánea guardada';
+              window.location.reload();
+            } catch (error) {
+              snapshotButton.disabled = false;
+              snapshotButton.textContent = 'No se pudo guardar · Reintentar';
+              snapshotButton.title = error.message;
+            }
+          });
+          historyContainer.appendChild(snapshotButton);
         }
         const agroTerritory = reportSections['agro-territory']?.payload || null;
         const agroEnvironment = reportSections['agro-environment']?.payload || null;
