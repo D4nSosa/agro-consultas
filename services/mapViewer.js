@@ -1,3 +1,4 @@
+import { installLeafletLayerControl } from './leafletLayerControl.js';
 /**
  * mapViewer.js — Visor Territorial Reutilizable y Control de Capas Extensible
  * Agro Consultas - Plataforma de Inteligencia Territorial
@@ -99,6 +100,16 @@ export class MapViewer {
     // Añadir capa base por defecto
     this.baseLayers.normal.addTo(this.map);
     this.currentBaseMode = 'normal';
+    this.layerControlUI = installLeafletLayerControl(this.map, {
+      baseLayers: {
+        normal: this.baseLayers.normal,
+        satellite: this.baseLayers.satellite,
+        relief: this.baseLayers.relief,
+        hybrid: this.baseLayers.hybrid,
+        '3d_topo': this.baseLayers['3d_topo']
+      },
+      overlays: {}
+    });
 
     L.control.scale({ imperial: false, metric: true }).addTo(this.map);
     // Discovery is asynchronous and non-blocking; no source layer is activated by default.
@@ -224,6 +235,7 @@ export class MapViewer {
       available: available,
       category: category
     };
+    this.layerControlUI?.setOverlays(Object.fromEntries(Object.entries(this.overlayLayers).map(([key, item]) => [key, { layer: item.layer, name: item.name, category: item.category, available: item.available }])));
   }
 
   toggleOverlayLayer(layerKey, enable) {
@@ -250,83 +262,8 @@ export class MapViewer {
   }
 
   renderControlPanel(containerElementId) {
-    this.options.layerControlContainerId = containerElementId;
-    const container = document.getElementById(containerElementId);
-    if (!container) return;
-
-    const baseModes = [
-      { key: 'normal', name: '🗺️ Mapa normal' },
-      { key: 'satellite', name: '🛰️ Satelital' },
-      { key: 'relief', name: '⛰️ Relieve' }
-    ];
-    const overlays = Object.values(this.overlayLayers).filter(layer => layer);
-    const availableOverlays = overlays.filter(layer => layer.available);
-    const activeCount = availableOverlays.filter(item => this.map?.hasLayer(item.layer)).length;
-
-    const baseHtml = baseModes.map(mode => {
-      const active = mode.key === this.currentBaseMode;
-      return `<button type="button" class="btn-base-map ${active ? 'active' : ''}"
-        data-mode="${mode.key}" aria-pressed="${active}">
-        ${mode.name}
-      </button>`;
-    }).join('');
-
-    const overlayHtml = availableOverlays.length
-      ? availableOverlays.map(item => {
-          const checked = Boolean(this.map && item.layer && this.map.hasLayer(item.layer));
-          return `<label class="map-overlay-row">
-            <input type="checkbox" class="chk-overlay-layer" data-layer="${escapeHTML(item.key)}"
-              ${checked ? 'checked' : ''} aria-label="${escapeHTML(item.name)}">
-            <span class="map-overlay-name">
-              <strong>${escapeHTML(item.name)}</strong>
-              <small>${escapeHTML(item.category || 'Capa temática')}</small>
-            </span>
-            <span class="map-overlay-state ${checked ? 'is-active' : ''}" aria-live="polite">
-              ${checked ? 'Activada' : 'Disponible'}
-            </span>
-          </label>`;
-        }).join('')
-      : '<p class="map-overlay-empty">No hay capas temáticas disponibles para esta consulta.</p>';
-
-    container.innerHTML = `
-      <section class="map-layer-control-panel" aria-label="Controles del mapa">
-        <div class="map-base-section">
-          <h3>🗺️ Modos de mapa base</h3>
-          <div class="base-map-buttons" role="group" aria-label="Seleccionar mapa base">${baseHtml}</div>
-        </div>
-        <details class="map-overlay-details">
-          <summary>
-            <span>🗂️ Capas temáticas</span>
-            <span class="map-overlay-summary-meta">${activeCount} activada${activeCount === 1 ? '' : 's'} · ${availableOverlays.length} disponible${availableOverlays.length === 1 ? '' : 's'}</span>
-          </summary>
-          <p class="map-overlay-help">Activá una capa para verla sobre el mapa. Volvé a tocarla para ocultarla.</p>
-          <div class="overlay-layers-list">${overlayHtml}</div>
-        </details>
-      </section>
-    `;
-
-    container.querySelectorAll('.btn-base-map').forEach(button => {
-      button.addEventListener('click', event => {
-        this.setBaseMode(event.currentTarget.dataset.mode);
-        this.renderControlPanel(containerElementId);
-      });
-    });
-
-    container.querySelectorAll('.chk-overlay-layer').forEach(input => {
-      input.addEventListener('change', event => {
-        const layerKey = event.currentTarget.dataset.layer;
-        const enabled = event.currentTarget.checked;
-        const changed = this.toggleOverlayLayer(layerKey, enabled);
-        if (changed === false) {
-          event.currentTarget.checked = false;
-        }
-        this.renderControlPanel(containerElementId);
-        const mapElement = this.map?.getContainer?.();
-        if (mapElement) {
-          mapElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          requestAnimationFrame(() => this.map?.invalidateSize?.({ pan: false }));
-        }
-      });
-    });
+    // Compatibilidad con el contenedor histórico: el control ahora vive dentro del mapa.
+    this.options.layerControlContainerId = containerElementId || this.options.layerControlContainerId;
+    this.layerControlUI?.refresh();
   }
 }
