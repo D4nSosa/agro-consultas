@@ -76,6 +76,7 @@ export function installLeafletLayerControl(map, options = {}) {
         baseEntries.forEach(([, value]) => { const layer = getLayer(value); if (map.hasLayer(layer)) map.removeLayer(layer); });
         getLayer(baseLayers[key]).addTo(map);
         activeBase = key;
+        options.onBaseChange?.(key);
         this.refresh();
       });
       this._root = root;
