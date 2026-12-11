@@ -70,7 +70,7 @@ export async function recordReportHistoryEvent(input) {
     source: input.source == null ? null : String(input.source).slice(0, 200),
     recordedAt: typeof input.recordedAt === 'string' && Number.isFinite(Date.parse(input.recordedAt))
       ? input.recordedAt : new Date().toISOString(),
-    origin: input.origin === 'import' ? 'import' : 'execution',
+    origin: ['import', 'snapshot'].includes(input.origin) ? input.origin : 'execution',
     payload
   };
   const database = await openDatabase();
