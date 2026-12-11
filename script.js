@@ -578,7 +578,7 @@ export async function actualizarPanelTerritorialBasico(provincia, lat, lng, geoV
     lastSoilReportCache = soilReport;
     lastClimateReportCache = climateReport;
     if (!cachedData) {
-      persistAgroReportSection('agro-territory', { province: provincia, provinceKey: key, subregion, coordinates: { lat, lng }, soilReport, climateReport }, 'INTA-CIRN · Open-Meteo');
+      await persistAgroReportSection('agro-territory', { province: provincia, provinceKey: key, subregion, coordinates: { lat, lng }, soilReport, climateReport }, 'INTA-CIRN · Open-Meteo');
     }
 
     const soilBadgeText = soilReport.status === 'CARTOGRAPHIC' || soilReport.status === 'PARTIAL' ? 'Cartografía INTA-CIRN' : 'Sin dato edáfico verificado';
@@ -1050,7 +1050,7 @@ export async function renderRecomendaciones(provinciaRaw, lat, lng, geoVal = nul
       getClimateHistoryCached(lat, lng, 12)
     ]);
     const climateEvidenceForScoring = buildClimateEvidenceForScoring(climateReport, climateHistory);
-    persistAgroReportSection('agro-environment', {
+    await persistAgroReportSection('agro-environment', {
       province: provDetails?.nombre || provinciaRaw,
       provinceKey: key,
       subregion,
@@ -1095,7 +1095,7 @@ export async function renderRecomendaciones(provinciaRaw, lat, lng, geoVal = nul
     const recomendacionesForestales = selectedCropKey === 'todos'
       ? recomendaciones.filter(item => item.categoriaCatalogo === 'Forestal')
       : [];
-    persistAgroReportSection('agro-recommendations', {
+    await persistAgroReportSection('agro-recommendations', {
       province: provDetails?.nombre || provinciaRaw,
       provinceKey: key,
       subregion,
@@ -1451,7 +1451,7 @@ function initApp() {
         "LOTE / POLÍGONO"
       );
       if (rerunAgroStatus) rerunAgroStatus.textContent = completed
-        ? "Reejecución Agro finalizada. Revisá el historial para ver los nuevos registros y sus fuentes."
+        ? "Flujo de reejecución finalizado. Revisá la disponibilidad de cada fuente; los resultados se registran por sección."
         : "La reejecución no pudo completarse. Los registros anteriores se conservaron.";
     } finally {
       rerunAgroButton.disabled = false;
