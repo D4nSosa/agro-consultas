@@ -138,7 +138,7 @@
   <script type="module">
     import { getLotContext, setLotContext, normalizeLotFeature } from './services/lotContext.js';
     import { calculateArea, calculateCentroid } from './forestal/utils/geo.js';
-    import { getReportSnapshot, getGeometryFingerprint, saveReportSections } from './services/reportAnalysisStore.js';
+    import { getReportSnapshot, getGeometryFingerprint, saveReportSections, saveReportExecutionSnapshot } from './services/reportAnalysisStore.js';
     import { getReportHistory, compareReportHistoryEvents } from './services/reportAnalysisHistory.js';
     import { installLeafletLayerControl } from './services/leafletLayerControl.js';
 
@@ -457,10 +457,36 @@
           'forest-photo-analysis': 'Fotografías de campo',
           'fire-history': 'Histórico de incendios',
           'field-tracking': 'Recorrido GPS',
-          'field-tracking-summary': 'Resumen GPS'
+          'field-tracking-summary': 'Resumen GPS',
+          'complete-analysis-run': 'Instantánea consolidada del análisis'
         };
         const historyNumber = value => Number(value).toLocaleString('es-AR', { maximumFractionDigits: 3 });
         if (historyContainer) {
+          if (activeReportFeature?.geometry) {
+            const snapshotButton = document.createElement('button');
+            snapshotButton.type = 'button';
+            snapshotButton.className = 'btn primary';
+            snapshotButton.style.cssText = 'margin:8px 0 12px;background:#159d68;border-color:#159d68';
+            snapshotButton.textContent = '📚 Guardar instantánea de resultados actuales';
+            snapshotButton.title = 'Agrupa los resultados ya guardados de todos los módulos; no vuelve a ejecutar consultas.';
+            snapshotButton.addEventListener('click', async () => {
+              snapshotButton.disabled = true;
+              snapshotButton.textContent = 'Guardando…';
+              try {
+                await saveReportExecutionSnapshot(activeReportFeature.geometry, {
+                  lotId: activeReportFeature.properties?.workspaceLotId || null,
+                  lotName: activeReportFeature.properties?.name || null
+                });
+                snapshotButton.textContent = '✓ Instantánea guardada';
+                setTimeout(() => window.location.reload(), 350);
+              } catch (error) {
+                snapshotButton.disabled = false;
+                snapshotButton.textContent = 'No se pudo guardar · Reintentar';
+                snapshotButton.title = error.message;
+              }
+            });
+            historyContainer.appendChild(snapshotButton);
+          }
           if (historyReadError) {
             historyContainer.innerHTML = '<h2 style="margin:0 0 8px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2><p style="color:var(--texto-secundario);font-size:.82rem">No se pudo leer el historial local: ' + historyEscape(historyReadError.message) + '. Los resultados actuales del informe siguen disponibles.</p>';
           } else if (!historyEvents.length) {
