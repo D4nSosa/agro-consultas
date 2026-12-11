@@ -514,6 +514,7 @@ export function colocarMarcador(lat, lng, titulo) {
 export async function procesarSeleccionCoordenadas(lat, lng, nombreCustom = null, spatialLevelCustom = null) {
   currentLat = lat;
   currentLng = lng;
+  let completed = false;
 
   mostrarIndicadorCarga("Procesando y cruzando datos de INTA, Open-Meteo, NASA POWER e IGN...");
 
@@ -551,11 +552,13 @@ export async function procesarSeleccionCoordenadas(lat, lng, nombreCustom = null
     // SAR queda disponible como acción independiente; no bloquea mapa, cultivos ni clima.
     const sarGeometry = currentSpatialLevel === "LOTE / POLÍGONO" ? currentAOIPolygon : null;
     renderSarRadarUI(currentLat, currentLng, sarGeometry);
+    completed = true;
   } catch (err) {
     console.error("Error en procesarSeleccionCoordenadas:", err);
   } finally {
     ocultarIndicadorCarga();
   }
+  return completed;
 }
 
 /**
@@ -1423,6 +1426,38 @@ function initApp() {
       }
     });
   }
+
+  // Reejecución explícita: consulta nuevamente las fuentes del módulo Agro para el lote activo.
+  const rerunAgroButton = document.getElementById("btn-rerun-agro-analysis");
+  const rerunAgroStatus = document.getElementById("agro-rerun-status");
+  rerunAgroButton?.addEventListener("click", async () => {
+    const feature = getLotContext();
+    if (!feature?.geometry || !currentAOIPolygon) {
+      if (rerunAgroStatus) rerunAgroStatus.textContent = "Seleccioná primero un lote Polygon o MultiPolygon.";
+      return;
+    }
+    const centroid = calculateCentroid(feature);
+    if (!centroid) {
+      if (rerunAgroStatus) rerunAgroStatus.textContent = "No se pudo calcular el centroide del lote.";
+      return;
+    }
+    rerunAgroButton.disabled = true;
+    rerunAgroButton.textContent = "Consultando fuentes…";
+    if (rerunAgroStatus) rerunAgroStatus.textContent = "Nueva consulta de provincia, suelo, clima, histórico y recomendaciones. Los registros anteriores se conservan.";
+    try {
+      const completed = await procesarSeleccionCoordenadas(
+        centroid.lat, centroid.lng,
+        feature.properties?.name || "Lote seleccionado",
+        "LOTE / POLÍGONO"
+      );
+      if (rerunAgroStatus) rerunAgroStatus.textContent = completed
+        ? "Reejecución Agro finalizada. Revisá el historial para ver los nuevos registros y sus fuentes."
+        : "La reejecución no pudo completarse. Los registros anteriores se conservaron.";
+    } finally {
+      rerunAgroButton.disabled = false;
+      rerunAgroButton.textContent = "↻ Reejecutar análisis Agro del lote";
+    }
+  });
 
   // Botón Exportar PDF y Compartir Reporte
   const btnPDF = document.getElementById("btnExportPDF");
