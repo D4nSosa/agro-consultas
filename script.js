@@ -343,12 +343,6 @@ export async function inicializarMapa(provinciaRaw) {
     }
   });
 
-  // Renderizar panel de control de capas en el contenedor
-  const layerContainer = document.getElementById("map-layer-controls-container");
-  if (layerContainer) {
-    mapViewerInstance.renderControlPanel("map-layer-controls-container");
-  }
-
   const btnGeo = document.getElementById("btn-geolocalizar");
   if (btnGeo) {
     btnGeo.addEventListener("click", usarGeolocalizacion);
