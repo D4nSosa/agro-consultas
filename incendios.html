@@ -147,6 +147,7 @@
 <script type="module">
 import {getLotContext,onLotContextChange} from './services/lotContext.js';
 import {saveReportSection} from './services/reportAnalysisStore.js';
+import {installLeafletLayerControl} from './services/leafletLayerControl.js';
 import {getFireMapPreferences,saveFireMapPreferences} from './services/userPreferences.js';
 import {fetchFireDetections,harmonizeFireDetections,parseFireCsv,filterFireDetectionsToGeometry,aggregateFireMonths,aggregateFireYears} from './services/fireMonitoringService.mjs';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -279,6 +280,16 @@ if(firePreferences.baseMap==='streets'){streets.addTo(map);map.removeLayer(satel
 if(firePreferences.layers.fwi)gwisFwi.addTo(map);
 if(firePreferences.layers.burned)conaeBurned.addTo(map);
 if(firePreferences.layers.fuel)conaeFuel.addTo(map);
+installLeafletLayerControl(map,{
+ baseLayers:{normal:streets,satellite},
+ overlays:{
+  gwis:{layer:gwisFwi,name:'Peligro FWI · GWIS',category:'Contexto de peligro'},
+  burned:{layer:conaeBurned,name:'Área quemada · CONAE MODIS',category:'Producto histórico'},
+  fuel:{layer:conaeFuel,name:'Combustibles · CONAE',category:'Contexto de combustible'},
+  detections:{layer:detectionLayer,name:'Detecciones satelitales',category:'FIRMS / GOES'},
+  lot:{layer:lotLayer,name:'Lote seleccionado',category:'Geometría de trabajo'}
+ }
+});
 function persistFireLayerPreference(id){
  const key=preferenceControls[id];
  if(key)saveFireMapPreferences({layers:{[key]:$(id).checked}});
