@@ -36,7 +36,9 @@ export function installLeafletLayerControl(map, options = {}) {
   const overlays = options.overlays || {};
   const baseEntries = Object.entries(baseLayers);
   if (!baseEntries.length) return null;
-  let activeBase = baseEntries.find(([, layer]) => map.hasLayer(layer))?.[0] || baseEntries[0][0];
+  const getLayer = value => value && value.layer ? value.layer : value;
+  const getBaseName = (key, value) => value?.name || options.baseLabels?.[key] || ({ normal: '🗺️ Normal', satellite: '🛰️ Satelital', relief: '⛰️ Relieve', hybrid: '🌐 Híbrido', '3d_topo': '⛰️ Topográfico' }[key] || key);
+  let activeBase = baseEntries.find(([, value]) => map.hasLayer(getLayer(value)))?.[0] || baseEntries[0][0];
   let expanded = false;
 
   const Control = L.Control.extend({
@@ -71,8 +73,8 @@ export function installLeafletLayerControl(map, options = {}) {
       root.addEventListener('click', event => {
         const key = event.target?.dataset?.base;
         if (!key || !baseLayers[key]) return;
-        baseEntries.forEach(([id, layer]) => { if (map.hasLayer(layer)) map.removeLayer(layer); });
-        baseLayers[key].addTo(map);
+        baseEntries.forEach(([, value]) => { const layer = getLayer(value); if (map.hasLayer(layer)) map.removeLayer(layer); });
+        getLayer(baseLayers[key]).addTo(map);
         activeBase = key;
         this.refresh();
       });
@@ -88,8 +90,8 @@ export function installLeafletLayerControl(map, options = {}) {
       trigger.setAttribute('aria-expanded', String(expanded));
       panel.hidden = !expanded;
       root.querySelector('.agro-layer-base').innerHTML = baseEntries.map(([key, item]) => {
-        const label = typeof item === 'object' && item.name ? item.name : key;
-        const layer = typeof item === 'object' && item.layer ? item.layer : item;
+        const label = getBaseName(key, item);
+        const layer = getLayer(item);
         return `<button type="button" data-base="${escapeHtml(key)}" aria-pressed="${String(key === activeBase && map.hasLayer(layer))}">${escapeHtml(label)}</button>`;
       }).join('');
       const entries = Object.entries(overlays).filter(([, item]) => item && (item.available !== false) && (item.layer || item.addTo));
