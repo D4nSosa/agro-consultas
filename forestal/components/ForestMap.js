@@ -157,7 +157,7 @@ export class ForestMap {
       overlays: {
         conaeForestCover: { layer: conaeForestCover, name: 'Bosques nativos · CONAE 2020', category: 'Cobertura histórica' },
         gfwArgentinaForestLoss: { layer: gfwArgentinaForestLoss, name: 'Pérdida histórica de bosque nativo · GFW 2007–2022', category: 'Cambio histórico' },
-        otbnArgentina2016: { layer: otbnArgentina2016, name: 'OTBN nacional · 2016', category: 'Referencia normativa histórica' }
+        otbnArgentina2016: { layer: otbnArgentina2016, name: 'OTBN nacional · referencia histórica 2016', category: 'Referencia normativa histórica' }
       }
     });
     conaeForestCover.on('tileerror', () => {
