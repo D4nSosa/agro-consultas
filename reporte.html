@@ -140,6 +140,7 @@
     import { calculateArea, calculateCentroid } from './forestal/utils/geo.js';
     import { getReportSnapshot, getGeometryFingerprint, saveReportSections } from './services/reportAnalysisStore.js';
     import { getReportHistory, compareReportHistoryEvents } from './services/reportAnalysisHistory.js';
+    import { installLeafletLayerControl } from './services/leafletLayerControl.js';
 
     document.addEventListener('DOMContentLoaded', async () => {
       let activeReportFeature = null;
@@ -372,10 +373,11 @@
       // Inicializar mapa del reporte
       const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
       const reportMap = L.map('report-map').setView(hasCoordinates ? [lat, lng] : [0, 0], hasCoordinates ? 14 : 2);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap | IGN Argentina'
-      }).addTo(reportMap);
+      const reportBaseNormal = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap | IGN Argentina' });
+      const reportBaseSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Tiles © Esri' });
+      const reportBaseRelief = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenTopoMap · © OpenStreetMap contributors' });
+      reportBaseNormal.addTo(reportMap);
+      installLeafletLayerControl(reportMap, { baseLayers: { normal: reportBaseNormal, satellite: reportBaseSatellite, relief: reportBaseRelief } });
 
       if (parsedGeom) {
         try {
