@@ -189,7 +189,7 @@ export async function saveReportSections(geometryInput, sectionsInput) {
  */
 export async function saveReportExecutionSnapshot(geometryInput, metadata = {}) {
   const fingerprint = getGeometryFingerprint(geometryInput);
-  if (!fingerprint) throw new Error('La ejecución consolidada requiere un lote Polygon o MultiPolygon.');
+  if (!fingerprint) throw new Error('La instantánea consolidada requiere un lote Polygon o MultiPolygon.');
   const snapshot = getReportSnapshot(geometryInput);
   const sections = snapshot?.sections || {};
   if (!Object.keys(sections).length) throw new Error('Todavía no hay resultados de módulos para consolidar.');
@@ -214,11 +214,11 @@ export async function saveReportExecutionSnapshot(geometryInput, metadata = {}) 
     geometryFingerprint: fingerprint,
     lotId: identity.lotId,
     lotName: identity.lotName,
-    section: 'complete-analysis-run',
+    section: 'complete-analysis-snapshot',
     module: 'informe-integral',
     source: 'Instantánea local de resultados disponibles',
     recordedAt: capturedAt,
-    origin: 'execution',
+    origin: 'snapshot',
     payload
   });
 }
