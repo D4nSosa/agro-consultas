@@ -300,17 +300,19 @@ Object.keys(preferenceControls).forEach(id=>$(id)?.addEventListener('change',()=
  $('source-status').classList.add('error');
 }));
 const detectionLayer=L.layerGroup().addTo(map),goesLayer=L.layerGroup().addTo(map),lotLayer=L.geoJSON(null,{style:{color:'#1b5e20',weight:3,fillColor:'#27ae60',fillOpacity:.12}}).addTo(map),lotResultLayer=L.layerGroup().addTo(map);
+if(!firePreferences.layers.lot)map.removeLayer(lotLayer);
 installLeafletLayerControl(map,{
  baseLayers:{normal:streets,satellite},
  overlays:{
   gwis:{layer:gwisFwi,name:'Peligro FWI · GWIS',category:'Contexto de peligro'},
   burned:{layer:conaeBurned,name:'Área quemada · CONAE MODIS',category:'Producto histórico'},
   fuel:{layer:conaeFuel,name:'Combustibles · CONAE',category:'Contexto de combustible'},
-  detections:{layer:detectionLayer,name:'Detecciones satelitales',category:'FIRMS / GOES'},
-  lot:{layer:lotLayer,name:'Lote seleccionado',category:'Geometría de trabajo'}
+  detections:{layer:detectionLayer,name:'Detecciones satelitales',category:'FIRMS / VIIRS'},
+  goes:{layer:goesLayer,name:'Detecciones GOES',category:'Seguimiento geoestacionario'},
+  lot:{layer:lotLayer,name:'Lote seleccionado',category:'Geometría de trabajo'},
+  lotResults:{layer:lotResultLayer,name:'Resultados sobre el lote',category:'Análisis territorial'}
  }
 });
-if(!firePreferences.layers.lot)map.removeLayer(lotLayer);
 let modisViirs=[],goes=[],lot=null,history=[],historySkipped=0,historyManifest=[],selectedPoint=null,forecastController=null,forecastRequest=0;
 function persistFireReportSection(section,payload){
  if(!lot?.geometry)return;
