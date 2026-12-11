@@ -183,6 +183,46 @@ export async function saveReportSections(geometryInput, sectionsInput) {
   return { fingerprint, updatedAt: record.updatedAt, sectionCount: entries.length, historyStoredCount, historyErrors };
 }
 
+/**
+ * Captura una versión consolidada de todos los resultados ya guardados para el lote.
+ * No ejecuta consultas: conserva exactamente las secciones disponibles al momento.
+ */
+export async function saveReportExecutionSnapshot(geometryInput, metadata = {}) {
+  const fingerprint = getGeometryFingerprint(geometryInput);
+  if (!fingerprint) throw new Error('La instantánea consolidada requiere un lote Polygon o MultiPolygon.');
+  const snapshot = getReportSnapshot(geometryInput);
+  const sections = snapshot?.sections || {};
+  if (!Object.keys(sections).length) throw new Error('Todavía no hay resultados de módulos para consolidar.');
+  const capturedAt = new Date().toISOString();
+  const moduleSections = {};
+  for (const [section, entry] of Object.entries(sections)) {
+    const module = String(entry?.module || 'unknown').slice(0, 80);
+    if (!moduleSections[module]) moduleSections[module] = [];
+    moduleSections[module].push(section);
+  }
+  const payload = {
+    schemaVersion: 1,
+    capturedAt,
+    geometryFingerprint: fingerprint,
+    lotName: metadata.lotName || null,
+    sectionCount: Object.keys(sections).length,
+    moduleSections,
+    sections: JSON.parse(JSON.stringify(sections))
+  };
+  const identity = historyIdentity(geometryInput, fingerprint, metadata);
+  return recordReportHistoryEvent({
+    geometryFingerprint: fingerprint,
+    lotId: identity.lotId,
+    lotName: identity.lotName,
+    section: 'complete-analysis-snapshot',
+    module: 'informe-integral',
+    source: 'Instantánea local de resultados disponibles',
+    recordedAt: capturedAt,
+    origin: 'snapshot',
+    payload
+  });
+}
+
 export function getReportSnapshot(geometryInput) {
   const fingerprint = getGeometryFingerprint(geometryInput);
   if (!fingerprint) return null;

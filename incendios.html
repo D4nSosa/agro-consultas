@@ -126,7 +126,7 @@
  <section class="card fire-hero"><h1>Radar nacional de incendios y focos de calor</h1><p>Consultá observaciones satelitales recientes, su cercanía a tu ubicación o lote y las condiciones meteorológicas locales. Una detección no confirma por sí sola un incendio.</p></section>
  <div class="fire-layout">
   <section class="fire-card">
-   <div class="fire-map-head"><h2>Mapa operativo · Argentina y entorno</h2><div class="fire-map-actions"><button id="national-view" class="btn outline">Argentina</button><button id="locate-me" class="btn outline">◎ Mi ubicación</button><button id="refresh" class="btn primary">Actualizar</button><button id="satellite" class="btn outline">Satélite</button><button id="streets" class="btn outline">Calles</button></div></div>
+   <div class="fire-map-head"><h2>Mapa operativo · Argentina y entorno</h2><div class="fire-map-actions"><button id="national-view" class="btn outline">Argentina</button><button id="locate-me" class="btn outline">◎ Mi ubicación</button><button id="refresh" class="btn primary">Actualizar</button></div></div>
    <div id="fire-map" role="application" aria-label="Radar interactivo de focos de calor"></div>
    <div class="fire-legend"><span class="fire-key"><i class="fire-dot modis"></i>MODIS · detección</span><span class="fire-key"><i class="fire-dot viirs"></i>VIIRS · detección</span><span class="fire-key"><i class="fire-dot goes"></i>GOES-19 · máscara de fuego ABI</span><span class="fire-key"><i class="fire-dot burned"></i>CONAE · producto de área quemada</span><span class="fire-key"><i class="fire-dot fuel"></i>CONAE · disponibilidad de combustible</span><span class="fire-key">Las detecciones son observaciones satelitales, no incendios confirmados</span></div>
    <div class="fire-filters"><label><input id="show-modis" type="checkbox" checked>MODIS</label><label><input id="show-viirs" type="checkbox" checked>VIIRS</label><label><input id="show-goes" type="checkbox" checked>GOES-19</label><label><input id="show-fwi" type="checkbox">GWIS · Peligro FWI</label><label><input id="show-lot" type="checkbox" checked>Área del lote</label><label><input id="show-burned" type="checkbox">CONAE · Áreas quemadas MODIS</label><div class="fire-product-control"><label for="burned-product">Producto mensual de áreas quemadas · CONAE</label><select id="burned-product" aria-label="Producto mensual de áreas quemadas CONAE"><option value="EmergenciasCONAE:MODIS_AQM_1">Área quemada mensual MODIS · producto AQM 1</option><option value="EmergenciasCONAE:MODIS_AQM_2">Área quemada mensual MODIS · producto AQM 2</option><option value="EmergenciasCONAE:MODIS_AQM_3">Área quemada mensual MODIS · producto AQM 3</option><option value="EmergenciasCONAE:MODIS_AQM_4">Área quemada mensual MODIS · producto AQM 4</option><option value="EmergenciasCONAE:MODIS_AQM_5">Área quemada mensual MODIS · producto AQM 5</option><option value="EmergenciasCONAE:MODIS_AQM_6">Área quemada mensual MODIS · producto AQM 6</option><option value="EmergenciasCONAE:MODIS_AQM_7">Área quemada mensual MODIS · producto AQM 7</option><option value="EmergenciasCONAE:MODIS_AQM_8">Área quemada mensual MODIS · producto AQM 8</option><option value="EmergenciasCONAE:MODIS_AQM_9">Área quemada mensual MODIS · producto AQM 9</option><option value="EmergenciasCONAE:MODIS_AQM_10">Área quemada mensual MODIS · producto AQM 10</option><option value="EmergenciasCONAE:MODIS_AQM_11">Área quemada mensual MODIS · producto AQM 11</option><option value="EmergenciasCONAE:MODIS_AQM_12">Área quemada mensual MODIS · producto AQM 12</option><option value="EmergenciasCONAE:MODIS_AQM_13">Área quemada mensual MODIS · producto AQM 13</option></select></div><label><input id="show-fuel" type="checkbox">CONAE · Disponibilidad de combustibles</label><div class="fire-product-control"><label for="fuel-product">Composición de combustibles · CONAE</label><select id="fuel-product" aria-label="Producto de disponibilidad de combustibles CONAE"><option value="AlertaTemprana:INC_SIARTIVGEOL89_DC_1">Landsat 8/9 · composición verde/seco/suelo · capa DC_1</option><option value="AlertaTemprana:INC_SIARTIVGEOL89_DC_2">Landsat 8/9 · composición verde/seco/suelo · capa DC_2</option><option value="AlertaTemprana:INC_SIARTIVGEOL89_DC_3" selected>Landsat 8/9 · composición verde/seco/suelo · capa DC_3</option><option value="AlertaTemprana:INC_SIARTIVGEOSNPP_DC_1">SNPP-VIIRS · composición verde/seco/suelo · capa DC_1</option><option value="AlertaTemprana:INC_SIARTIVGEOSNPP_DC_2">SNPP-VIIRS · composición verde/seco/suelo · capa DC_2</option><option value="AlertaTemprana:INC_SIARTIVGEOSNPP_DC_3">SNPP-VIIRS · composición verde/seco/suelo · capa DC_3</option><option value="AlertaTemprana:INC_SIARTIVGEOSNPP_DC_4">SNPP-VIIRS · composición verde/seco/suelo · capa DC_4</option><option value="AlertaTemprana:INC_SIARTIVGEOSNPP_DC_5">SNPP-VIIRS · composición verde/seco/suelo · capa DC_5</option><option value="AlertaTemprana:INC_SIARTIVGEOSNPP_DC_6">SNPP-VIIRS · composición verde/seco/suelo · capa DC_6</option></select></div></div>
@@ -147,6 +147,7 @@
 <script type="module">
 import {getLotContext,onLotContextChange} from './services/lotContext.js';
 import {saveReportSection} from './services/reportAnalysisStore.js';
+import {installLeafletLayerControl} from './services/leafletLayerControl.js';
 import {getFireMapPreferences,saveFireMapPreferences} from './services/userPreferences.js';
 import {fetchFireDetections,harmonizeFireDetections,parseFireCsv,filterFireDetectionsToGeometry,aggregateFireMonths,aggregateFireYears} from './services/fireMonitoringService.mjs';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -279,6 +280,7 @@ if(firePreferences.baseMap==='streets'){streets.addTo(map);map.removeLayer(satel
 if(firePreferences.layers.fwi)gwisFwi.addTo(map);
 if(firePreferences.layers.burned)conaeBurned.addTo(map);
 if(firePreferences.layers.fuel)conaeFuel.addTo(map);
+
 function persistFireLayerPreference(id){
  const key=preferenceControls[id];
  if(key)saveFireMapPreferences({layers:{[key]:$(id).checked}});
@@ -299,6 +301,19 @@ Object.keys(preferenceControls).forEach(id=>$(id)?.addEventListener('change',()=
 }));
 const detectionLayer=L.layerGroup().addTo(map),goesLayer=L.layerGroup().addTo(map),lotLayer=L.geoJSON(null,{style:{color:'#1b5e20',weight:3,fillColor:'#27ae60',fillOpacity:.12}}).addTo(map),lotResultLayer=L.layerGroup().addTo(map);
 if(!firePreferences.layers.lot)map.removeLayer(lotLayer);
+installLeafletLayerControl(map,{
+ baseLayers:{normal:streets,satellite},
+ onBaseChange:key=>saveFireMapPreferences({baseMap:key==='normal'?'streets':'satellite'}),
+ overlays:{
+  gwis:{layer:gwisFwi,name:'Peligro FWI · GWIS',category:'Contexto de peligro'},
+  burned:{layer:conaeBurned,name:'Área quemada · CONAE MODIS',category:'Producto histórico'},
+  fuel:{layer:conaeFuel,name:'Combustibles · CONAE',category:'Contexto de combustible'},
+  detections:{layer:detectionLayer,name:'Detecciones satelitales',category:'FIRMS / VIIRS'},
+  goes:{layer:goesLayer,name:'Detecciones GOES',category:'Seguimiento geoestacionario'},
+  lot:{layer:lotLayer,name:'Lote seleccionado',category:'Geometría de trabajo'},
+  lotResults:{layer:lotResultLayer,name:'Resultados sobre el lote',category:'Análisis territorial'}
+ }
+});
 let modisViirs=[],goes=[],lot=null,history=[],historySkipped=0,historyManifest=[],selectedPoint=null,forecastController=null,forecastRequest=0;
 function persistFireReportSection(section,payload){
  if(!lot?.geometry)return;
@@ -685,7 +700,7 @@ function applyHistory(){
  }
 }
 $('history-query').addEventListener('click',queryHistory);$('history-export').addEventListener('click',downloadHistoryCsv);$('history-files').addEventListener('change',loadHistory);$('history-manifest').addEventListener('click',downloadHistoryManifest);$('history-apply').addEventListener('click',applyHistory);$('history-from').addEventListener('change',applyHistory);$('history-to').addEventListener('change',applyHistory);$('history-clear').addEventListener('click',()=>{history=[];historySkipped=0;$('history-files').value='';$('history-status').textContent='Sin registros históricos cargados.';$('history-years').textContent='Sin registros.';$('history-months').textContent='Sin registros.';$('history-clear').disabled=true;$('history-apply').disabled=true;$('history-manifest').disabled=true;historyManifest=[];});
-map.on('zoomend',drawDetections);$('national-view').addEventListener('click',showArgentina);$('refresh').addEventListener('click',refresh);$('satellite').addEventListener('click',()=>{if(!map.hasLayer(satellite))satellite.addTo(map);if(map.hasLayer(streets))map.removeLayer(streets);saveFireMapPreferences({baseMap:'satellite'});});$('streets').addEventListener('click',()=>{if(!map.hasLayer(streets))streets.addTo(map);if(map.hasLayer(satellite))map.removeLayer(satellite);saveFireMapPreferences({baseMap:'streets'});});['show-modis','show-viirs','show-goes'].forEach(id=>$(id).addEventListener('change',drawDetections));
+map.on('zoomend',drawDetections);$('national-view').addEventListener('click',showArgentina);$('refresh').addEventListener('click',refresh);['show-modis','show-viirs','show-goes'].forEach(id=>$(id).addEventListener('change',drawDetections));
 $('show-fwi').addEventListener('change',()=>{if($('show-fwi').checked)gwisFwi.addTo(map);else map.removeLayer(gwisFwi);});$('show-lot').addEventListener('change',()=>{if($('show-lot').checked)lotLayer.addTo(map);else map.removeLayer(lotLayer);});
 $('show-burned').addEventListener('change',()=>{if($('show-burned').checked)conaeBurned.addTo(map);else map.removeLayer(conaeBurned);});
 $('burned-product').addEventListener('change',()=>{conaeBurned.setParams({layers:$('burned-product').value});saveFireMapPreferences({burnedProduct:$('burned-product').value});});

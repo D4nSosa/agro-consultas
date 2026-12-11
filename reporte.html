@@ -138,8 +138,9 @@
   <script type="module">
     import { getLotContext, setLotContext, normalizeLotFeature } from './services/lotContext.js';
     import { calculateArea, calculateCentroid } from './forestal/utils/geo.js';
-    import { getReportSnapshot, getGeometryFingerprint, saveReportSections } from './services/reportAnalysisStore.js';
+    import { getReportSnapshot, getGeometryFingerprint, saveReportSections, saveReportExecutionSnapshot } from './services/reportAnalysisStore.js';
     import { getReportHistory, compareReportHistoryEvents } from './services/reportAnalysisHistory.js';
+    import { installLeafletLayerControl } from './services/leafletLayerControl.js';
 
     document.addEventListener('DOMContentLoaded', async () => {
       let activeReportFeature = null;
@@ -372,10 +373,11 @@
       // Inicializar mapa del reporte
       const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
       const reportMap = L.map('report-map').setView(hasCoordinates ? [lat, lng] : [0, 0], hasCoordinates ? 14 : 2);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap | IGN Argentina'
-      }).addTo(reportMap);
+      const reportBaseNormal = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap | IGN Argentina' });
+      const reportBaseSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Tiles © Esri' });
+      const reportBaseRelief = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenTopoMap · © OpenStreetMap contributors' });
+      reportBaseNormal.addTo(reportMap);
+      installLeafletLayerControl(reportMap, { baseLayers: { normal: reportBaseNormal, satellite: reportBaseSatellite, relief: reportBaseRelief } });
 
       if (parsedGeom) {
         try {
@@ -455,7 +457,8 @@
           'forest-photo-analysis': 'Fotografías de campo',
           'fire-history': 'Histórico de incendios',
           'field-tracking': 'Recorrido GPS',
-          'field-tracking-summary': 'Resumen GPS'
+          'field-tracking-summary': 'Resumen GPS',
+          'complete-analysis-snapshot': 'Instantánea consolidada de resultados'
         };
         const historyNumber = value => Number(value).toLocaleString('es-AR', { maximumFractionDigits: 3 });
         if (historyContainer) {
@@ -473,10 +476,48 @@
               const gpsSummary = event.section === 'field-tracking'
                 ? '<div style="font-size:.76rem;color:var(--texto-secundario);margin-top:5px">' + historyEscape(event.payload?.sampleCount ?? 'N/D') + ' posiciones GNSS · precisión mediana ' + historyEscape(event.payload?.medianAccuracyMeters == null ? 'N/D' : historyNumber(event.payload.medianAccuracyMeters) + ' m') + '</div>'
                 : '';
-              return '<article style="padding:10px 0;border-bottom:1px solid var(--borde-suave)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong style="font-size:.84rem;color:var(--texto-principal)">' + historyEscape(historySectionLabels[event.section] || event.section) + '</strong><time style="font-size:.74rem;color:var(--texto-secundario)">' + historyEscape(new Date(event.recordedAt).toLocaleString('es-AR')) + '</time></div><div style="font-size:.76rem;color:var(--texto-secundario);margin-top:4px">' + historyEscape(event.module) + ' · ' + historyEscape(event.source || 'Fuente no informada') + (event.origin === 'import' ? ' · importado' : '') + '</div>' + gpsSummary + comparison + '</article>';
+              const runSummary = event.section === 'complete-analysis-snapshot'
+                ? '<div style="font-size:.76rem;color:var(--texto-secundario);margin-top:5px">' +
+                  historyEscape(event.payload?.sectionCount || Object.keys(event.payload?.sections || {}).length) +
+                  ' secciones consolidadas · módulos: ' + historyEscape(Object.keys(event.payload?.moduleSections || {}).join(', ') || 'sin clasificar') +
+                  '<details style="margin-top:6px"><summary>Ver secciones incluidas</summary><ul style="margin:5px 0 0;padding-left:18px">' +
+                  Object.keys(event.payload?.sections || {}).map(section => {
+                    const entry = event.payload.sections[section];
+                    const updated = entry?.updatedAt && Number.isFinite(Date.parse(entry.updatedAt))
+                      ? new Date(entry.updatedAt).toLocaleString('es-AR') : 'fecha no registrada';
+                    return '<li>' + historyEscape(historySectionLabels[section] || section) + ' · actualizado: ' + historyEscape(updated) + '</li>';
+                  }).join('') +
+                  '</ul></details></div>'
+                : '';
+              return '<article style="padding:10px 0;border-bottom:1px solid var(--borde-suave)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong style="font-size:.84rem;color:var(--texto-principal)">' + historyEscape(historySectionLabels[event.section] || event.section) + '</strong><time style="font-size:.74rem;color:var(--texto-secundario)">' + historyEscape(new Date(event.recordedAt).toLocaleString('es-AR')) + '</time></div><div style="font-size:.76rem;color:var(--texto-secundario);margin-top:4px">' + historyEscape(event.module) + ' · ' + historyEscape(event.source || 'Fuente no informada') + (event.origin === 'import' ? ' · importado' : event.origin === 'snapshot' ? ' · instantánea (no ejecuta consultas)' : '') + '</div>' + gpsSummary + runSummary + comparison + '</article>';
             }).join('');
             historyContainer.innerHTML = '<h2 style="margin:0 0 5px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2><p style="margin:0 0 8px;color:var(--texto-secundario);font-size:.76rem">' + historyEvents.length + ' registros recientes · almacenamiento local de este navegador. Las variaciones comparan campos numéricos con igual sección y fuente; no interpretan si el cambio es favorable ni sustituyen la validación de unidades y metodología.</p>' + historyRows + '<p style="margin:10px 0 0;color:var(--texto-secundario);font-size:.73rem">Se conservan hasta 250 eventos por lote. El historial no se sincroniza entre dispositivos ni constituye una copia de seguridad.</p>';
           }
+        }
+        if (historyContainer && activeReportFeature?.geometry) {
+          const snapshotButton = document.createElement('button');
+          snapshotButton.type = 'button';
+          snapshotButton.className = 'btn primary';
+          snapshotButton.style.cssText = 'margin:8px 0 12px;background:#159d68;border-color:#159d68';
+          snapshotButton.textContent = '📚 Guardar instantánea de resultados actuales';
+          snapshotButton.title = 'Agrupa los resultados ya guardados de todos los módulos; no vuelve a ejecutar consultas.';
+          snapshotButton.addEventListener('click', async () => {
+            snapshotButton.disabled = true;
+            snapshotButton.textContent = 'Guardando…';
+            try {
+              await saveReportExecutionSnapshot(activeReportFeature.geometry, {
+                lotId: activeReportFeature.properties?.workspaceLotId || null,
+                lotName: activeReportFeature.properties?.name || null
+              });
+              snapshotButton.textContent = '✓ Instantánea guardada';
+              window.location.reload();
+            } catch (error) {
+              snapshotButton.disabled = false;
+              snapshotButton.textContent = 'No se pudo guardar · Reintentar';
+              snapshotButton.title = error.message;
+            }
+          });
+          historyContainer.appendChild(snapshotButton);
         }
         const agroTerritory = reportSections['agro-territory']?.payload || null;
         const agroEnvironment = reportSections['agro-environment']?.payload || null;
