@@ -458,7 +458,7 @@
           'fire-history': 'Histórico de incendios',
           'field-tracking': 'Recorrido GPS',
           'field-tracking-summary': 'Resumen GPS',
-          'complete-analysis-run': 'Instantánea consolidada del análisis'
+          'complete-analysis-snapshot': 'Instantánea consolidada de resultados'
         };
         const historyNumber = value => Number(value).toLocaleString('es-AR', { maximumFractionDigits: 3 });
         if (historyContainer) {
@@ -476,7 +476,7 @@
               const gpsSummary = event.section === 'field-tracking'
                 ? '<div style="font-size:.76rem;color:var(--texto-secundario);margin-top:5px">' + historyEscape(event.payload?.sampleCount ?? 'N/D') + ' posiciones GNSS · precisión mediana ' + historyEscape(event.payload?.medianAccuracyMeters == null ? 'N/D' : historyNumber(event.payload.medianAccuracyMeters) + ' m') + '</div>'
                 : '';
-              const runSummary = event.section === 'complete-analysis-run'
+              const runSummary = event.section === 'complete-analysis-snapshot'
                 ? '<div style="font-size:.76rem;color:var(--texto-secundario);margin-top:5px">' +
                   historyEscape(event.payload?.sectionCount || Object.keys(event.payload?.sections || {}).length) +
                   ' secciones consolidadas · módulos: ' + historyEscape(Object.keys(event.payload?.moduleSections || {}).join(', ') || 'sin clasificar') +
@@ -489,7 +489,7 @@
                   }).join('') +
                   '</ul></details></div>'
                 : '';
-              return '<article style="padding:10px 0;border-bottom:1px solid var(--borde-suave)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong style="font-size:.84rem;color:var(--texto-principal)">' + historyEscape(historySectionLabels[event.section] || event.section) + '</strong><time style="font-size:.74rem;color:var(--texto-secundario)">' + historyEscape(new Date(event.recordedAt).toLocaleString('es-AR')) + '</time></div><div style="font-size:.76rem;color:var(--texto-secundario);margin-top:4px">' + historyEscape(event.module) + ' · ' + historyEscape(event.source || 'Fuente no informada') + (event.origin === 'import' ? ' · importado' : '') + '</div>' + gpsSummary + runSummary + comparison + '</article>';
+              return '<article style="padding:10px 0;border-bottom:1px solid var(--borde-suave)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong style="font-size:.84rem;color:var(--texto-principal)">' + historyEscape(historySectionLabels[event.section] || event.section) + '</strong><time style="font-size:.74rem;color:var(--texto-secundario)">' + historyEscape(new Date(event.recordedAt).toLocaleString('es-AR')) + '</time></div><div style="font-size:.76rem;color:var(--texto-secundario);margin-top:4px">' + historyEscape(event.module) + ' · ' + historyEscape(event.source || 'Fuente no informada') + (event.origin === 'import' ? ' · importado' : event.origin === 'snapshot' ? ' · instantánea (no ejecuta consultas)' : '') + '</div>' + gpsSummary + runSummary + comparison + '</article>';
             }).join('');
             historyContainer.innerHTML = '<h2 style="margin:0 0 5px;color:var(--verde-principal);font-size:1.15rem">🕘 Historial y evolución del lote</h2><p style="margin:0 0 8px;color:var(--texto-secundario);font-size:.76rem">' + historyEvents.length + ' registros recientes · almacenamiento local de este navegador. Las variaciones comparan campos numéricos con igual sección y fuente; no interpretan si el cambio es favorable ni sustituyen la validación de unidades y metodología.</p>' + historyRows + '<p style="margin:10px 0 0;color:var(--texto-secundario);font-size:.73rem">Se conservan hasta 250 eventos por lote. El historial no se sincroniza entre dispositivos ni constituye una copia de seguridad.</p>';
           }
