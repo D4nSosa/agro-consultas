@@ -290,8 +290,13 @@
             cleanFeature,
             { source: 'agro-consultas-report-import' }
           );
-          saveReportSections(importedFeature.geometry, cleanSections);
-          if (transferStatus) transferStatus.textContent = importedCount + ' secciones importadas. Se abrirá el informe del lote recibido.';
+          const importResult = await saveReportSections(importedFeature.geometry, cleanSections);
+          if (transferStatus) {
+            const historyNote = importResult.historyStoredCount < importedCount
+              ? ' (historial parcial: ' + importResult.historyStoredCount + '/' + importedCount + ' eventos confirmados)'
+              : '';
+            transferStatus.textContent = importedCount + ' secciones importadas' + historyNote + '. Se abrirá el informe del lote recibido.';
+          }
           window.location.href = 'reporte.html';
         } catch (error) {
           if (transferStatus) transferStatus.textContent = 'No se pudo importar el informe: ' + error.message;

@@ -7,10 +7,11 @@
  * Fórmula: NDVI = (NIR - RED) / (NIR + RED)
  */
 export function calculateNDVIValue(nir, red) {
-  if (nir === null || red === null || undefined === nir || undefined === red) return 0;
+  if (!Number.isFinite(nir) || !Number.isFinite(red)) return null;
   const denominator = nir + red;
-  if (denominator === 0) return 0;
+  if (!Number.isFinite(denominator) || denominator === 0) return null;
   const ndvi = (nir - red) / denominator;
+  if (!Number.isFinite(ndvi)) return null;
   return Math.max(-1, Math.min(1, ndvi));
 }
 
@@ -18,6 +19,7 @@ export function calculateNDVIValue(nir, red) {
  * Retorna un color hexadecimal según el valor de NDVI (Paleta Estándar Teledetección)
  */
 export function getNDVIColor(value) {
+  if (!Number.isFinite(value)) return '#9e9e9e'; // NoData: neutral, not a vegetation class.
   if (value < 0) return '#2b83ba';      // Agua / Humedad alta / Nieve
   if (value < 0.1) return '#d7191c';    // Suelo desnudo / Inerte / Urbano
   if (value < 0.25) return '#fdae61';   // Vegetación muy escasa / Rastrojo
@@ -30,13 +32,12 @@ export function getNDVIColor(value) {
  * Calcula estadísticas avanzadas (mín, máx, promedio, mediano, distribución) de una matriz/array de valores NDVI
  */
 export function computeMatrixStats(values) {
-  if (!values || !values.length) {
-    return { min: 0, max: 0, mean: 0, median: 0, distribution: [] };
-  }
-
-  const valid = values.filter(v => typeof v === 'number' && !isNaN(v) && v >= -1 && v <= 1);
+  const totalCount = Array.isArray(values) ? values.length : 0;
+  const valid = Array.isArray(values)
+    ? values.filter(v => typeof v === 'number' && Number.isFinite(v) && v >= -1 && v <= 1)
+    : [];
   if (!valid.length) {
-    return { min: 0, max: 0, mean: 0, median: 0, distribution: [] };
+    return { min: null, max: null, mean: null, median: null, distribution: [], validCount: 0, totalCount };
   }
 
   valid.sort((a, b) => a - b);
@@ -70,5 +71,5 @@ export function computeMatrixStats(values) {
     }
   });
 
-  return { min, max, mean, median, distribution: bins };
+  return { min, max, mean, median, distribution: bins, validCount: valid.length, totalCount };
 }

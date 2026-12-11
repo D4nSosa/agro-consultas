@@ -34,3 +34,22 @@ test('clears only the selected lot report snapshot', () => {
   assert.equal(getReportSnapshot(lotA), null);
   assert.ok(getReportSnapshot(lotB));
 });
+
+test('detects a primary fingerprint collision without overwriting the first lot report', async () => {
+  const collidingLotA = {
+    type: 'Polygon',
+    coordinates: [[[0, 0], [51196, 0], [51196, 1], [0, 1], [0, 0]]]
+  };
+  const collidingLotB = {
+    type: 'Polygon',
+    coordinates: [[[0, 0], [53914, 0], [53914, 1], [0, 1], [0, 0]]]
+  };
+
+  await saveReportSection(collidingLotA, 'collision-check', { marker: 'original' });
+  await assert.rejects(
+    saveReportSection(collidingLotB, 'collision-check', { marker: 'must-not-overwrite' }),
+    /Colisión de huella geométrica/
+  );
+  assert.equal(getReportSnapshot(collidingLotA).sections['collision-check'].payload.marker, 'original');
+  assert.equal(getReportSnapshot(collidingLotB), null);
+});

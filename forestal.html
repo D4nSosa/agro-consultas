@@ -801,7 +801,7 @@
       const openForestReportButton = document.getElementById('btn-open-forest-report');
       const forestReportStatus = document.getElementById('forest-report-action-status');
 
-      saveForestReportButton?.addEventListener('click', () => {
+      saveForestReportButton?.addEventListener('click', async () => {
         const feature = forestMap?.getCurrentFeature?.() || getLotContext();
         if (!feature?.geometry) {
           if (forestReportStatus) forestReportStatus.textContent = 'Seleccioná o dibujá un lote antes de guardar sus resultados.';
@@ -815,7 +815,7 @@
           currentAnalysisGeometryFingerprint === selectedFingerprint
         );
         if (analysisMatchesSelectedLot) {
-          saved = persistForestSection(
+          saved = await persistForestSection(
             feature.geometry,
             'forest-sentinel2',
             buildReportForestSnapshot(currentAnalysisData),
@@ -1355,9 +1355,10 @@
     });
 
 
-    function persistForestSection(geometry, section, payload, metadata = {}) {
+    async function persistForestSection(geometry, section, payload, metadata = {}) {
       try {
-        saveReportSection(geometry, section, payload, metadata);
+        const result = await saveReportSection(geometry, section, payload, metadata);
+        if (!result.historyStored) console.warn('[Agro-Consultas] Resultado forestal guardado; historial no confirmado:', result.historyError);
         return true;
       } catch (error) {
         console.warn('[Agro-Consultas] No se pudo guardar el resultado para Informes:', error.message);
@@ -1419,7 +1420,7 @@
         const analysisFingerprint = getGeometryFingerprint(feature.geometry);
         const analysisResult = await runFullForestAnalysis(feature, dateA, dateB);
         analysisResult.inventory = calcularInventarioCampo();
-        persistForestSection(feature.geometry, 'forest-sentinel2', buildReportForestSnapshot(analysisResult), { module: 'forestal', source: 'AWS Earth Search STAC · Sentinel-2 L2A' });
+        await persistForestSection(feature.geometry, 'forest-sentinel2', buildReportForestSnapshot(analysisResult), { module: 'forestal', source: 'AWS Earth Search STAC · Sentinel-2 L2A' });
 
         const activeFeature = forestMap?.getCurrentFeature?.() || getLotContext();
         const activeFingerprint = getGeometryFingerprint(activeFeature?.geometry);

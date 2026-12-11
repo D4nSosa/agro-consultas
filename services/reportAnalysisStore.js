@@ -26,6 +26,25 @@ export function getGeometryFingerprint(input) {
   return 'geo-v1-' + (hash >>> 0).toString(16).padStart(8, '0');
 }
 
+function geometryIntegrityHash(input) {
+  const geometry = unwrapGeometry(input);
+  if (!geometry) return null;
+  const source = JSON.stringify(geometry);
+  let hash = 14695981039346656037n;
+  for (let index = 0; index < source.length; index += 1) {
+    hash ^= BigInt(source.charCodeAt(index));
+    hash = BigInt.asUintN(64, hash * 1099511628211n);
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+function assertGeometryIntegrity(record, integrityHash) {
+  if (record.geometryIntegrityHash && record.geometryIntegrityHash !== integrityHash) {
+    throw new Error('Colisión de huella geométrica detectada: se protegió el informe existente y no se sobrescribió.');
+  }
+  record.geometryIntegrityHash = integrityHash;
+}
+
 function historyIdentity(geometryInput, fingerprint, metadata = {}) {
   const feature = geometryInput?.type === 'Feature' ? geometryInput : null;
   let lotId = metadata.lotId || feature?.properties?.workspaceLotId || null;
@@ -42,14 +61,14 @@ function historyIdentity(geometryInput, fingerprint, metadata = {}) {
   return { lotId, lotName };
 }
 
-function appendHistory(geometryInput, fingerprint, section, entry, metadata = {}, origin = 'execution') {
+async function appendHistory(geometryInput, fingerprint, section, entry, metadata = {}, origin = 'execution') {
   const identity = historyIdentity(geometryInput, fingerprint, metadata);
-  recordReportHistoryEvent({
+  return recordReportHistoryEvent({
     geometryFingerprint: fingerprint, lotId: identity.lotId, lotName: identity.lotName,
     section, module: entry.module || metadata.module || 'unknown',
     source: entry.source ?? metadata.source ?? null,
     recordedAt: entry.updatedAt || new Date().toISOString(), origin, payload: entry.payload
-  }).catch(error => console.warn('[Agro-Consultas] No se pudo conservar el historial del análisis:', error.message));
+  });
 }
 function stateUpdatedAt(state) {
   const topLevel = Date.parse(state?.updatedAt || '') || 0;
@@ -88,12 +107,14 @@ function writeState(state) {
   return false;
 }
 
-export function saveReportSection(geometryInput, section, payload, metadata = {}) {
+export async function saveReportSection(geometryInput, section, payload, metadata = {}) {
   const fingerprint = getGeometryFingerprint(geometryInput);
-  if (!fingerprint) throw new Error('El resultado requiere un lote Polygon o MultiPolygon válido.');
+  const integrityHash = geometryIntegrityHash(geometryInput);
+  if (!fingerprint || !integrityHash) throw new Error('El resultado requiere un lote Polygon o MultiPolygon válido.');
   if (!/^[a-z0-9-]{2,48}$/i.test(String(section || ''))) throw new Error('Identificador de sección inválido.');
   const state = readState();
   const record = state.records[fingerprint] || { geometryFingerprint: fingerprint, sections: {} };
+  assertGeometryIntegrity(record, integrityHash);
   if (!record.sections || typeof record.sections !== 'object' || Array.isArray(record.sections)) record.sections = {};
   record.sections[section] = {
     module: metadata.module || 'unknown',
@@ -104,15 +125,21 @@ export function saveReportSection(geometryInput, section, payload, metadata = {}
   record.updatedAt = new Date().toISOString();
   state.records[fingerprint] = record;
   if (!writeState(state)) throw new Error('No se pudo guardar el resultado analítico en el navegador.');
-  appendHistory(geometryInput, fingerprint, section, record.sections[section], metadata);
-  return { fingerprint, updatedAt: record.updatedAt };
+
+  try {
+    const history = await appendHistory(geometryInput, fingerprint, section, record.sections[section], metadata);
+    return { fingerprint, updatedAt: record.updatedAt, historyStored: history?.stored === true, historyError: null };
+  } catch (error) {
+    console.warn('[Agro-Consultas] El resultado quedó guardado, pero no se pudo confirmar su historial:', error.message);
+    return { fingerprint, updatedAt: record.updatedAt, historyStored: false, historyError: error.message };
+  }
 }
 
 /**
  * Guarda varias secciones de un informe en una única escritura verificada.
  * Se utiliza al importar paquetes para evitar dejar informes parcialmente importados.
  */
-export function saveReportSections(geometryInput, sectionsInput) {
+export async function saveReportSections(geometryInput, sectionsInput) {
   const fingerprint = getGeometryFingerprint(geometryInput);
   if (!fingerprint) throw new Error('El resultado requiere un lote Polygon o MultiPolygon válido.');
   if (!sectionsInput || typeof sectionsInput !== 'object' || Array.isArray(sectionsInput)) {
@@ -128,8 +155,10 @@ export function saveReportSections(geometryInput, sectionsInput) {
     }
   }
 
+  const integrityHash = geometryIntegrityHash(geometryInput);
   const state = readState();
   const record = state.records[fingerprint] || { geometryFingerprint: fingerprint, sections: {} };
+  assertGeometryIntegrity(record, integrityHash);
   if (!record.sections || typeof record.sections !== 'object' || Array.isArray(record.sections)) record.sections = {};
   const now = new Date().toISOString();
   for (const [section, entry] of entries) {
@@ -144,8 +173,14 @@ export function saveReportSections(geometryInput, sectionsInput) {
   record.updatedAt = now;
   state.records[fingerprint] = record;
   if (!writeState(state)) throw new Error('No se pudo guardar el informe importado en el navegador.');
-  for (const [section, entry] of entries) appendHistory(geometryInput, fingerprint, section, record.sections[section], {}, 'import');
-  return { fingerprint, updatedAt: record.updatedAt, sectionCount: entries.length };
+  const historyResults = await Promise.allSettled(
+    entries.map(([section]) => appendHistory(geometryInput, fingerprint, section, record.sections[section], {}, 'import'))
+  );
+  const historyStoredCount = historyResults.filter(item => item.status === 'fulfilled' && item.value?.stored === true).length;
+  const historyErrors = historyResults
+    .map((item, index) => item.status === 'rejected' ? { section: entries[index][0], message: item.reason?.message || 'Error desconocido' } : null)
+    .filter(Boolean);
+  return { fingerprint, updatedAt: record.updatedAt, sectionCount: entries.length, historyStoredCount, historyErrors };
 }
 
 export function getReportSnapshot(geometryInput) {
@@ -153,6 +188,8 @@ export function getReportSnapshot(geometryInput) {
   if (!fingerprint) return null;
   const record = readState().records[fingerprint];
   if (!record || record.geometryFingerprint !== fingerprint) return null;
+  const integrityHash = geometryIntegrityHash(geometryInput);
+  if (record.geometryIntegrityHash && record.geometryIntegrityHash !== integrityHash) return null;
   return JSON.parse(JSON.stringify(record));
 }
 
