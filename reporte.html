@@ -481,7 +481,12 @@
                   historyEscape(event.payload?.sectionCount || Object.keys(event.payload?.sections || {}).length) +
                   ' secciones consolidadas · módulos: ' + historyEscape(Object.keys(event.payload?.moduleSections || {}).join(', ') || 'sin clasificar') +
                   '<details style="margin-top:6px"><summary>Ver secciones incluidas</summary><ul style="margin:5px 0 0;padding-left:18px">' +
-                  Object.keys(event.payload?.sections || {}).map(section => '<li>' + historyEscape(historySectionLabels[section] || section) + '</li>').join('') +
+                  Object.keys(event.payload?.sections || {}).map(section => {
+                    const entry = event.payload.sections[section];
+                    const updated = entry?.updatedAt && Number.isFinite(Date.parse(entry.updatedAt))
+                      ? new Date(entry.updatedAt).toLocaleString('es-AR') : 'fecha no registrada';
+                    return '<li>' + historyEscape(historySectionLabels[section] || section) + ' · actualizado: ' + historyEscape(updated) + '</li>';
+                  }).join('') +
                   '</ul></details></div>'
                 : '';
               return '<article style="padding:10px 0;border-bottom:1px solid var(--borde-suave)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong style="font-size:.84rem;color:var(--texto-principal)">' + historyEscape(historySectionLabels[event.section] || event.section) + '</strong><time style="font-size:.74rem;color:var(--texto-secundario)">' + historyEscape(new Date(event.recordedAt).toLocaleString('es-AR')) + '</time></div><div style="font-size:.76rem;color:var(--texto-secundario);margin-top:4px">' + historyEscape(event.module) + ' · ' + historyEscape(event.source || 'Fuente no informada') + (event.origin === 'import' ? ' · importado' : '') + '</div>' + gpsSummary + runSummary + comparison + '</article>';
