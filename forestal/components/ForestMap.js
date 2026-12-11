@@ -3,6 +3,7 @@
  */
 
 import { calculateArea, calculateCentroid, validateGeoJSON, toGeoJSONFeature } from '../utils/geo.js';
+import { installLeafletLayerControl } from '../../services/leafletLayerControl.js';
 
 export class ForestMap {
   constructor(mapContainerId, onLotChangedCallback) {
@@ -106,11 +107,15 @@ export class ForestMap {
 
     this.map = L.map(this.containerId).setView([defaultLat, defaultLng], 4);
 
-    // Capa satelital de OpenStreetMap
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '© OpenStreetMap contributors | Sentinel-2 STAC | IGN Argentina'
+    const baseNormal = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '© OpenStreetMap contributors | Sentinel-2 STAC | IGN Argentina'
     }).addTo(this.map);
+    const baseSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 18, attribution: 'Tiles © Esri'
+    });
+    const baseRelief = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+      maxZoom: 17, attribution: '© OpenTopoMap · © OpenStreetMap contributors'
+    });
 
     // Cobertura de vegetación boscosa nativa publicada por CONAE para Argentina (mapa 2020).
     // Es una referencia nacional histórica; no representa plantaciones ni estado forestal actual.
@@ -147,11 +152,14 @@ export class ForestMap {
         attribution: '© Ministerio de Ambiente y Desarrollo Sustentable · OTBN Argentina (julio 2016; referencia histórica)'
       }
     );
-    L.control.layers(null, {
-      'Cobertura de bosques nativos · CONAE 2020': conaeForestCover,
-      'Pérdida histórica de bosque nativo · GFW 2007–2022': gfwArgentinaForestLoss,
-      'OTBN nacional · referencia histórica 2016': otbnArgentina2016
-    }, { collapsed: true }).addTo(this.map);
+    this.layerControl = installLeafletLayerControl(this.map, {
+      baseLayers: { normal: baseNormal, satellite: baseSatellite, relief: baseRelief },
+      overlays: {
+        conaeForestCover: { layer: conaeForestCover, name: 'Bosques nativos · CONAE 2020', category: 'Cobertura histórica' },
+        gfwArgentinaForestLoss: { layer: gfwArgentinaForestLoss, name: 'Pérdida de bosque · GFW 2007–2022', category: 'Cambio histórico' },
+        otbnArgentina2016: { layer: otbnArgentina2016, name: 'OTBN nacional · 2016', category: 'Referencia normativa histórica' }
+      }
+    });
     conaeForestCover.on('tileerror', () => {
       console.warn('[ForestMap] No se pudo cargar la capa nacional de cobertura de bosques CONAE 2020.');
     });
